@@ -1,0 +1,63 @@
+name: CI
+
+# Checks on pull requests and on feature branches. Deployment lives in
+# deploy.yml and only runs for main and dev.
+
+on:
+  pull_request:
+    branches: [main, dev]
+  push:
+    branches-ignore: [main, dev]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: vue/package-lock.json
+
+      - name: Install dependencies
+        working-directory: vue
+        run: npm ci
+
+      - name: Tests
+        working-directory: vue
+        run: |
+          npm run test:quotes
+          npm run test:folders
+
+      - name: Production build
+        working-directory: vue
+        env:
+          NODE_ENV: production
+        run: npm run build:web
+
+  backend:
+    name: Backend
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          tools: composer:v2
+
+      - name: Validate composer files
+        run: composer validate --no-check-publish
+
+      - name: Install dependencies
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Lint PHP files
+        run: find app -name '*.php' -print0 | xargs -0 -n1 -P4 php -l > /dev/null

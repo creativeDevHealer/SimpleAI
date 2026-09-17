@@ -1,0 +1,169 @@
+
+#-------------------------
+# Project Specific
+#-------------------------
+devDoc/
+vue/public/
+vue/android/
+
+# public/ holds three different kinds of file, so it is filtered per entry:
+# the entry point and static assets are versioned, while the Vue build output
+# (public/dist, produced by `npm run build:web`) and runtime uploads are not.
+public/*
+!public/index.php
+!public/robots.txt
+!public/favicon.ico
+!public/.htaccess
+!public/assets/
+
+
+#-------------------------
+# Operating Specific Junk Files
+#-------------------------
+
+# OS X
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# OS X Thumbnails
+._*
+
+# Windows image file caches
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# Recycle Bin used on file shares
+$RECYCLE.BIN/
+
+# Windows Installer files
+*.cab
+*.msi
+*.msm
+*.msp
+
+# Windows shortcuts
+*.lnk
+
+# Linux
+*~
+
+# KDE directory preferences
+.directory
+
+# Linux trash folder which might appear on any partition or disk
+.Trash-*
+
+#-------------------------
+# Environment Files
+#-------------------------
+# These should never be under version control,
+# as it poses a security risk.
+.env
+.env.*
+app/Config/simpleai-*.json
+app/Config/service-account.json
+app/Config/credentials.json
+app/Config/gmail-token.json
+
+# Apple Sign In signing keys (e.g. vue/src/AuthKey_XXXXXXXXXX.p8).
+# The key is supplied to the app through APPLE_PRIVATE_KEY in .env.
+*.p8
+.vagrant
+Vagrantfile
+
+#-------------------------
+# Temporary Files
+#-------------------------
+writable/cache/*
+!writable/cache/index.html
+
+writable/logs/*
+!writable/logs/index.html
+
+writable/session/*
+!writable/session/index.html
+
+writable/uploads/*
+!writable/uploads/index.html
+
+writable/debugbar/*
+!writable/debugbar/index.html
+
+php_errors.log
+
+#-------------------------
+# User Guide Temp Files
+#-------------------------
+user_guide_src/build/*
+user_guide_src/cilexer/build/*
+user_guide_src/cilexer/dist/*
+user_guide_src/cilexer/pycilexer.egg-info/*
+
+#-------------------------
+# Test Files
+#-------------------------
+tests/coverage*
+
+# Don't save phpunit under version control.
+phpunit
+
+#-------------------------
+# Composer
+#-------------------------
+vendor/
+
+#-------------------------
+# IDE / Development Files
+#-------------------------
+
+# Modules Testing
+_modules/*
+
+# phpenv local config
+.php-version
+
+# Jetbrains editors (PHPStorm, etc)
+.idea/
+*.iml
+
+# NetBeans
+/nbproject/
+/build/
+/nbbuild/
+/dist/
+/nbdist/
+/nbactions.xml
+/nb-configuration.xml
+/.nb-gradle/
+
+# Sublime Text
+*.tmlanguage.cache
+*.tmPreferences.cache
+*.stTheme.cache
+*.sublime-workspace
+*.sublime-project
+.phpintel
+/api/
+
+# Visual Studio Code
+.vscode/
+
+/results/
+/phpunit*.xml
+
+
+
+vue/android/capacitor.settings.gradle
+vue/android/app/capacitor.build.gradle
+vue/public/index.html
+vue/public/.vite/
+vue/public/assets/
+
+# k6 scale tests local config
+scripts/scale-tests/.env
+scripts/scale-tests/_fixtures/*
+!scripts/scale-tests/_fixtures/.gitkeep
+
+simpleai.pdf

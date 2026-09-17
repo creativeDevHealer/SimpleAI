@@ -1,0 +1,167 @@
+name: Deploy
+
+# main -> production  (snap-report.net,     site user snapprod)
+# dev  -> development (dev.snap-report.net, site user snapdev)
+#
+# Both sites live on the same Hetzner server. Each site has its own Linux user,
+# its own database and its own .env, which is never deployed: it stays on the
+# server and is excluded from every rsync below.
+
+on:
+  push:
+    branches: [main, dev]
+  workflow_dispatch:
+
+# Never let two deploys to the same environment overlap, but never cancel a
+# deploy midway either: a half-finished rsync would leave the site broken.
+concurrency:
+  group: deploy-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: vue/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: vue
+        run: npm ci
+
+      - name: Run frontend tests
+        working-directory: vue
+        run: |
+          npm run test:quotes
+          npm run test:folders
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          tools: composer:v2
+
+      - name: Validate composer files
+        run: composer validate --no-check-publish
+
+  deploy:
+    name: Deploy to ${{ github.ref_name == 'main' && 'production' || 'development' }}
+    needs: test
+    runs-on: ubuntu-latest
+    environment: ${{ github.ref_name == 'main' && 'production' || 'development' }}
+
+    env:
+      DEPLOY_HOST: ${{ vars.DEPLOY_HOST || '5.161.111.54' }}
+      DEPLOY_USER: ${{ github.ref_name == 'main' && 'snapprod' || 'snapdev' }}
+      DEPLOY_PATH: ${{ github.ref_name == 'main' && '/home/snapprod/htdocs/snap-report.net' || '/home/snapdev/htdocs/dev.snap-report.net' }}
+      SITE_URL: ${{ github.ref_name == 'main' && 'https://snap-report.net' || 'https://dev.snap-report.net' }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # ----- build the frontend -------------------------------------------
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: vue/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: vue
+        run: npm ci
+
+      # vite.config.js reads process.env.NODE_ENV to decide the asset base URL.
+      # Without NODE_ENV=production it builds with base "/" instead of "/dist/"
+      # and every asset 404s on the server.
+      - name: Build frontend
+        working-directory: vue
+        env:
+          NODE_ENV: production
+        run: npm run build:web
+
+      - name: Verify the build has the expected asset base
+        run: |
+          if ! grep -q 'src="/dist/assets/' public/dist/index.html; then
+            echo "::error::public/dist/index.html does not reference /dist/assets/ - wrong base URL, refusing to deploy"
+            exit 1
+          fi
+
+      # ----- build the backend dependencies --------------------------------
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          tools: composer:v2
+
+      - name: Install PHP dependencies
+        run: composer install --no-dev --optimize-autoloader --no-interaction --no-progress --prefer-dist
+
+      # ----- ship it --------------------------------------------------------
+      - name: Configure SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        run: |
+          if [ -z "$SSH_PRIVATE_KEY" ]; then
+            echo "::error::The SSH_PRIVATE_KEY secret is not set for this environment"
+            exit 1
+          fi
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+
+      # --delete keeps the server free of files deleted in git. Everything that
+      # lives only on the server is excluded, and rsync does not delete
+      # excluded paths, so .env, uploads and the Google service-account JSON
+      # survive every deploy.
+      - name: Deploy application code
+        run: |
+          rsync -rlvz --delete \
+            -e "ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes" \
+            --exclude='.git/' \
+            --exclude='.github/' \
+            --exclude='vue/' \
+            --exclude='vendor/' \
+            --exclude='writable/' \
+            --exclude='public/dist/' \
+            --exclude='public/uploads/' \
+            --exclude='.env' \
+            --exclude='app/Config/simpleai-*.json' \
+            --exclude='node_modules/' \
+            ./ "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_PATH/"
+
+      - name: Deploy PHP dependencies
+        run: |
+          rsync -rlvz --delete \
+            -e "ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes" \
+            ./vendor/ "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_PATH/vendor/"
+
+      - name: Deploy frontend build
+        run: |
+          rsync -rlvz --delete \
+            -e "ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes" \
+            ./public/dist/ "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_PATH/public/dist/"
+
+      - name: Run database migrations
+        run: |
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes \
+            "$DEPLOY_USER@$DEPLOY_HOST" \
+            "cd '$DEPLOY_PATH' && php8.4 spark migrate --all && php8.4 spark cache:clear"
+
+      # A deploy that leaves the site down should fail loudly, not silently.
+      - name: Smoke test
+        run: |
+          code=$(curl -sS -o /dev/null -w '%{http_code}' --retry 3 --retry-delay 5 --max-time 30 "$SITE_URL/")
+          echo "$SITE_URL/ -> HTTP $code"
+          [ "$code" = "200" ] || { echo "::error::Site did not return 200 after deploy"; exit 1; }
+
+          api=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 -X POST "$SITE_URL/api/login" \
+            -H 'Content-Type: application/json' -d '{"email":"","password":""}')
+          echo "$SITE_URL/api/login -> HTTP $api"
+          case "$api" in
+            5*) echo "::error::API returned $api - the backend is failing"; exit 1 ;;
+          esac

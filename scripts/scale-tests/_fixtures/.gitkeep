@@ -1,0 +1,9 @@
+# Sample image fixtures for k6 multipart tests.
+
+# Generate on dev server:
+
+# convert -size 1600x1200 xc:gray -quality 82 \_fixtures/sample-1600.jpg
+
+# Real photos are preferred (gray rectangles compress to almost nothing).
+
+.gitkeep

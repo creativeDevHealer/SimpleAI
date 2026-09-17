@@ -1,0 +1,25 @@
+import { Capacitor } from '@capacitor/core'
+import { Preferences } from '@capacitor/preferences'
+
+export async function saveLanguage(lang) {
+  localStorage.setItem('language', lang)
+  if (Capacitor.isNativePlatform()) {
+    await Preferences.set({ key: 'language', value: lang })
+  }
+}
+
+export function updateDirection(lang) {
+  const dir = (lang === 'he' || lang === 'ar') ? 'rtl' : 'ltr'
+  document.documentElement.setAttribute('dir', dir)
+  document.body.classList.remove('rtl', 'ltr')
+  document.body.classList.add(dir)
+}
+
+export async function loadLanguage() {
+  let lang = localStorage.getItem('language')
+  if (!lang && Capacitor.isNativePlatform()) {
+    const { value } = await Preferences.get({ key: 'language' })
+    lang = value
+  }
+  return lang || 'he'
+}
