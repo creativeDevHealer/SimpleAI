@@ -17,7 +17,10 @@ android/.gradle
 android/local.properties
 ios/App/Pods
 ios/App/build
-public
+# Leading slash matters: the Capacitor build output is vue/public, while an
+# unanchored "public" also swallows source directories such as
+# vue/src/views/public/.
+/public
 
 # Editor directories and files
 .vscode/*
