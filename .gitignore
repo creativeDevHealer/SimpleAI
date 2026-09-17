@@ -15,6 +15,9 @@ public/*
 !public/favicon.ico
 !public/.htaccess
 !public/assets/
+# Android App Links and Apple domain verification files are served from here,
+# so they must be versioned: deploys rsync with --delete and would remove them.
+!public/.well-known/
 
 
 #-------------------------
