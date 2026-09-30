@@ -15,8 +15,8 @@
                 </pattern>
             </defs>
             <rect :width="size.w" :height="size.h" fill="#fbfcfd" />
-            <rect v-if="grid.minor >= 7" :width="size.w" :height="size.h" fill="url(#dcMinor)" />
-            <rect :width="size.w" :height="size.h" fill="url(#dcMajor)" />
+            <rect v-if="grid.minor >= 7" class="dc-grid" :width="size.w" :height="size.h" fill="url(#dcMinor)" />
+            <rect class="dc-grid" :width="size.w" :height="size.h" fill="url(#dcMajor)" />
 
             <g :transform="`translate(${view.tx} ${view.ty}) scale(${view.s})`">
                 <!-- Surfaces and rooms -->
@@ -102,7 +102,7 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { measure, points as elPoints, polygonCentroid, polylineLength } from '@/utils/quoteCalc'
 import {
     boundsOf, clampOpenings, makeRoom, moveLinked, newElementId, openingSegment, outwardNormal,
@@ -141,6 +141,11 @@ let fitted = false
 
 const MIN_SCALE = 4
 const MAX_SCALE = 400
+
+// While a snapshot is being serialised the canvas renders as a plain drawing:
+// no selection colour, no handles and no move grip. See snapshot().
+const exporting = ref(false)
+const activeId = computed(() => (exporting.value ? null : props.selectedId))
 
 // ── Derived data ────────────────────────────────────────────────────────────
 
@@ -217,7 +222,7 @@ const colorOf = (el) => typeByCode.value[el.type]?.color || DEFAULT_COLORS[el.ty
 const lowConfidence = (el) => el.meta?.confidence != null && el.meta.confidence < 0.6
 
 const strokeOf = (el, fallback = null) => {
-    if (el.id === props.selectedId) return '#16a34a'
+    if (el.id === activeId.value) return '#16a34a'
     if (issueSet.value.has(el.id)) return '#dc2626'
     if (warnSet.value.has(el.id)) return '#d97706'
     if (lowConfidence(el)) return '#7c3aed'
@@ -231,11 +236,11 @@ const dashOf = (el) => {
 }
 const fillOf = (el) => {
     if (el.type === 'ceiling') return 'none'
-    if (el.type === 'room') return el.id === props.selectedId ? 'rgba(22,163,74,0.08)' : 'rgba(22,163,74,0.03)'
+    if (el.type === 'room') return el.id === activeId.value ? 'rgba(22,163,74,0.08)' : 'rgba(22,163,74,0.03)'
     const hex = colorOf(el).replace('#', '')
     const full = hex.length === 3 ? hex.split('').map((c) => c + c).join('') : hex.slice(0, 6)
     const [r, g, b] = [0, 2, 4].map((i) => parseInt(full.slice(i, i + 2), 16) || 0)
-    return `rgba(${r},${g},${b},${el.id === props.selectedId ? 0.24 : 0.13})`
+    return `rgba(${r},${g},${b},${el.id === activeId.value ? 0.24 : 0.13})`
 }
 const wallWidth = (el) => Math.max(px(4), Number(el.thickness) || 0)
 
@@ -249,7 +254,7 @@ const boltPath = (p) => {
 
 const textWidth = (text) => String(text).length * 6.4 + 14
 const labelClass = (el) => ({
-    'dc-label--sel': el.id === props.selectedId,
+    'dc-label--sel': el.id === activeId.value,
     'dc-label--err': issueSet.value.has(el.id),
 })
 
@@ -316,7 +321,7 @@ const draftLabel = computed(() => {
 })
 
 const handles = computed(() => {
-    const el = byId.value[props.selectedId]
+    const el = byId.value[activeId.value]
     if (!el || geometryOf(el) === 'opening') return []
     return elPoints(el).map((p, i) => {
         const [x, y] = toScreen(p)
@@ -335,7 +340,7 @@ const moveHandle = computed(() => {
     // Only with the select tool: with a drawing tool active a tap starts a new
     // element, so a grip there would promise something it can't do.
     if (props.readonly || props.tool !== 'select') return null
-    const el = byId.value[props.selectedId]
+    const el = byId.value[activeId.value]
     if (!el) return null
     const geometry = geometryOf(el)
     let anchor = null
@@ -738,22 +743,21 @@ function zoomBy(factor) {
     zoomAt([size.w / 2, size.h / 2], factor)
 }
 
-function fit() {
+/** The view that shows the whole drawing inside a w × h canvas. */
+function fitView(w, h) {
     const notes = (props.drawing?.notes || []).map((n) => [n.x, n.y])
     const b = boundsOf(elements.value, notes)
-    if (!b) {
-        view.s = 40
-        view.tx = size.w / 2
-        view.ty = size.h / 2
-        return
-    }
+    if (!b) return { s: 40, tx: w / 2, ty: h / 2 }
+
     const pad = 70
     const bw = Math.max(b.maxX - b.minX, 1)
     const bh = Math.max(b.maxY - b.minY, 1)
-    const s = clamp(Math.min((size.w - pad * 2) / bw, (size.h - pad * 2) / bh), MIN_SCALE, 160)
-    view.s = s
-    view.tx = size.w / 2 - ((b.minX + b.maxX) / 2) * s
-    view.ty = size.h / 2 - ((b.minY + b.maxY) / 2) * s
+    const s = clamp(Math.min((w - pad * 2) / bw, (h - pad * 2) / bh), MIN_SCALE, 160)
+    return { s, tx: w / 2 - ((b.minX + b.maxX) / 2) * s, ty: h / 2 - ((b.minY + b.maxY) / 2) * s }
+}
+
+function fit() {
+    Object.assign(view, fitView(size.w, size.h))
 }
 
 function centerOn(id) {
@@ -770,7 +774,104 @@ function centerOn(id) {
     view.ty = size.h / 2 - c[1] * view.s
 }
 
-defineExpose({ fit, zoomBy, centerOn, finishChain })
+// ── Snapshot for the PDF appendix ──────────────────────────────────────────
+
+/**
+ * The drawing is vector data that only this component knows how to draw, so
+ * the quote PDF gets a picture of it from here: the live <svg> is serialised,
+ * rasterised to a PNG and uploaded (see the quote store). The export box has a
+ * fixed, landscape-ish shape so the appendix looks the same whatever device
+ * drew it, and the whole drawing is fitted into it.
+ */
+const SNAPSHOT_W = 1200
+const SNAPSHOT_H = 860
+const SNAPSHOT_SCALE = 2
+const SVG_NS = 'http://www.w3.org/2000/svg'
+
+/** Scoped styles do not travel with a serialised node, so they travel inline. */
+const SNAPSHOT_CSS = `
+text { font-family: Arial, 'Helvetica Neue', Helvetica, sans-serif; }
+.dc-label rect { fill: rgba(255,255,255,0.94); stroke: #d1d5db; stroke-width: 1; }
+.dc-label text { font-size: 11.5px; font-weight: 600; fill: #1f2937; }
+.dc-label--small text { font-size: 10.5px; fill: #4b5563; }
+.dc-label--room rect { fill: rgba(240,253,244,0.95); stroke: #86efac; }
+.dc-label--room text { fill: #166534; }
+.dc-label--err rect { stroke: #dc2626; fill: #fef2f2; }
+.dc-note rect { fill: #fef9c3; stroke: #eab308; }
+.dc-note text { font-size: 11px; fill: #713f12; }
+`
+
+function exportMarkup() {
+    const node = svgEl.value.cloneNode(true)
+    node.setAttribute('xmlns', SVG_NS)
+    node.setAttribute('width', SNAPSHOT_W)
+    node.setAttribute('height', SNAPSHOT_H)
+    node.removeAttribute('role')
+    node.removeAttribute('aria-label')
+    // Editing chrome has no place in a document appendix, and the graph-paper
+    // grid is both noise on a printed page and most of the file size.
+    node.querySelectorAll('.dc-grid, .dc-handle, .dc-move, .dc-label--draft').forEach((el) => el.remove())
+    const style = document.createElementNS(SVG_NS, 'style')
+    style.textContent = SNAPSHOT_CSS
+    node.insertBefore(style, node.firstChild)
+    return new XMLSerializer().serializeToString(node)
+}
+
+function rasterize(markup) {
+    return new Promise((resolve) => {
+        const img = new Image()
+        img.onload = () => {
+            try {
+                const canvas = document.createElement('canvas')
+                canvas.width = SNAPSHOT_W * SNAPSHOT_SCALE
+                canvas.height = SNAPSHOT_H * SNAPSHOT_SCALE
+                const ctx = canvas.getContext('2d')
+                ctx.fillStyle = '#ffffff'
+                ctx.fillRect(0, 0, canvas.width, canvas.height)
+                ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+                resolve(canvas.toDataURL('image/png'))
+            } catch {
+                resolve(null)
+            }
+        }
+        img.onerror = () => resolve(null)
+        img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(markup)}`
+    })
+}
+
+/**
+ * A PNG data URL of the whole drawing, or null when there is nothing to show.
+ *
+ * The export view is applied and taken back within the same microtask, so the
+ * browser never paints it: the user's own pan and zoom are untouched.
+ */
+async function snapshot() {
+    if (!svgEl.value || !elements.value.length) return null
+
+    const prevView = { tx: view.tx, ty: view.ty, s: view.s }
+    const prevSize = { w: size.w, h: size.h }
+    let markup = null
+    try {
+        exporting.value = true
+        size.w = SNAPSHOT_W
+        size.h = SNAPSHOT_H
+        Object.assign(view, fitView(SNAPSHOT_W, SNAPSHOT_H))
+        await nextTick()
+        markup = exportMarkup()
+    } catch {
+        markup = null
+    } finally {
+        exporting.value = false
+        size.w = prevSize.w
+        size.h = prevSize.h
+        Object.assign(view, prevView)
+        await nextTick()
+    }
+
+    return markup ? rasterize(markup) : null
+}
+
+defineExpose({ fit, zoomBy, centerOn, finishChain, snapshot })
 
 watch(() => props.tool, () => {
     finishChain()

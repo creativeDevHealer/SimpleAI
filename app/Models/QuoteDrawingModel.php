@@ -18,6 +18,9 @@ class QuoteDrawingModel extends Model
         'quote_id',
         'data',
         'revision',
+        // PNG of the drawing, rasterised by the editor, kept in the private
+        // store behind App\Services\QuoteDrawingSnapshotService.
+        'snapshot_name',
         'updated_by',
         'created_at',
         'updated_at',

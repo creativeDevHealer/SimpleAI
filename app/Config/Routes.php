@@ -446,6 +446,7 @@ $routes->group('api', ['namespace' => 'App\Controllers\Api', 'filter' => 'cors:a
     $routes->delete('quotes/(:segment)', 'QuotesController::delete/$1');
     $routes->post('quotes/(:segment)/duplicate', 'QuotesController::duplicate/$1');
     $routes->put('quotes/(:segment)/drawing', 'QuotesController::saveDrawing/$1');
+    $routes->post('quotes/(:segment)/drawing/snapshot', 'QuotesController::saveDrawingSnapshot/$1');
     $routes->post('quotes/(:segment)/drawing/validate', 'QuotesController::validateDrawing/$1');
     $routes->post('quotes/(:segment)/items/generate', 'QuotesController::generateItems/$1');
     $routes->post('quotes/(:segment)/items', 'QuotesController::addItem/$1');

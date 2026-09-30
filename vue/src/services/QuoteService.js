@@ -52,6 +52,8 @@ export const QuoteApi = {
   saveDrawing: (uuid, drawing, baseRevision = null, force = false) =>
     put(`${q(uuid)}/drawing`, { drawing, base_revision: baseRevision, force }),
   validateDrawing: (uuid, drawing = null) => post(`${q(uuid)}/drawing/validate`, drawing ? { drawing } : {}),
+  // PNG of the drawing, used as the appendix of the quote PDF.
+  saveDrawingSnapshot: (uuid, image) => post(`${q(uuid)}/drawing/snapshot`, { image }),
 
   generateItems: (uuid) => post(`${q(uuid)}/items/generate`),
   addItem: (uuid, data) => post(`${q(uuid)}/items`, data),

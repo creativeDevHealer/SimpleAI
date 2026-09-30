@@ -188,6 +188,19 @@
                     </div>
                 </div>
 
+                <!-- הגדרות הצעת מחיר — נספח השרטוט ב-PDF -->
+                <div class="display-settings-section">
+                    <h3 class="section-title">{{ $t('reportSettings.quoteSettings') }}</h3>
+                    <p class="section-subtitle">{{ $t('reportSettings.quoteSettingsHint') }}</p>
+                    <div class="toggle-row">
+                        <div class="toggle-info">
+                            <span class="toggle-label">{{ $t('reportSettings.attachQuoteDrawing') }}</span>
+                            <span class="toggle-hint">{{ $t('reportSettings.attachQuoteDrawingHint') }}</span>
+                        </div>
+                        <v-switch v-model="formData.attach_quote_drawing" color="primary" hide-details inset />
+                    </div>
+                </div>
+
                 <div class="display-settings-section">
                     <h3 class="section-title">{{ $t('reportSettings.deliverySettings') }}</h3>
                     <div class="toggle-row">
@@ -294,6 +307,7 @@ const formData = ref({
     show_handled_issues: true,
     hide_summary_boxes: false,
     send_report_email: true,
+    attach_quote_drawing: true,
 });
 
 const handleSignatureMethodChange = (method) => {
@@ -360,6 +374,8 @@ const loadSettings = async () => {
                 show_handled_issues: response.data.show_handled_issues == 1 || response.data.show_handled_issues === true,
                 hide_summary_boxes: response.data.hide_summary_boxes == 1 || response.data.hide_summary_boxes === true,
                 send_report_email: response.data.send_report_email == null || response.data.send_report_email == 1 || response.data.send_report_email === true,
+                // On unless it was explicitly turned off, like the email switch.
+                attach_quote_drawing: response.data.attach_quote_drawing == null || response.data.attach_quote_drawing == 1 || response.data.attach_quote_drawing === true,
             };
 
             // סנכרון הבחירה בדרופדאון

@@ -395,6 +395,9 @@ onMounted(async () => {
     setBackButton?.(true, () => router.push('/quotes'))
     window.addEventListener('keydown', onKey)
     window.addEventListener('resize', onResize)
+    // Only this screen can draw the quote, so it is the only place that can
+    // produce the picture the PDF appendix is made from.
+    store.setSnapshotProvider(() => canvasRef.value?.snapshot() ?? null)
     const ok = await store.load(quoteUuid.value)
     if (!ok) {
         showSnackbar(t(store.loadError === 'offline_not_cached' ? 'quotes.errors.offlineNotCached' : 'quotes.errors.notFound'), 'error')
@@ -421,6 +424,7 @@ onBeforeRouteLeave(async () => {
 
 onBeforeUnmount(() => {
     setBackButton?.(false, null)
+    store.setSnapshotProvider(null)
     window.removeEventListener('keydown', onKey)
     window.removeEventListener('resize', onResize)
 })

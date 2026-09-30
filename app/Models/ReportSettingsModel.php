@@ -36,6 +36,7 @@ class ReportSettingsModel extends Model
         'show_handled_issues',    // האם להציג תקלות שטופלו ב-PDF
         'hide_summary_boxes',     // האם להסתיר את ריבועי הסיכום ב-PDF
         'send_report_email',      // האם לשלוח את הדוח המופק במייל
+        'attach_quote_drawing',   // האם לצרף את השרטוט כנספח ל-PDF של הצעת המחיר
     ];
 
     protected $useTimestamps = true;
@@ -60,6 +61,20 @@ class ReportSettingsModel extends Model
         }
 
         return !in_array($settings['send_report_email'], [0, '0', false], true);
+    }
+
+    /**
+     * Whether the quote drawing is attached to the quote PDF as an appendix.
+     * On unless the organization turned it off, including for organizations
+     * that have never opened the settings screen.
+     */
+    public function isQuoteDrawingAttached(?array $settings): bool
+    {
+        if (!array_key_exists('attach_quote_drawing', $settings ?? [])) {
+            return true;
+        }
+
+        return !in_array($settings['attach_quote_drawing'], [0, '0', false], true);
     }
 
     /**

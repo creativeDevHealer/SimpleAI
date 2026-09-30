@@ -9,6 +9,7 @@ use App\Models\QuoteModel;
 use App\Services\AiTakeoffService;
 use App\Services\CustomerInvoiceService;
 use App\Services\QuoteDocumentService;
+use App\Services\QuoteDrawingSnapshotService;
 use App\Services\QuoteExcelExportService;
 use App\Services\QuoteFolderService;
 use App\Services\QuotePricingService;
@@ -35,6 +36,7 @@ class QuotesController extends BaseApiController
     protected QuoteService $quotes;
     protected QuoteDocumentService $documents;
     protected QuoteFolderService $folders;
+    protected QuoteDrawingSnapshotService $snapshots;
 
     public function initController($request, $response, $logger)
     {
@@ -47,6 +49,7 @@ class QuotesController extends BaseApiController
         $this->quotes          = new QuoteService($this->pricing);
         $this->documents       = new QuoteDocumentService();
         $this->folders         = new QuoteFolderService();
+        $this->snapshots       = new QuoteDrawingSnapshotService();
     }
 
     // =========================================================================
@@ -149,8 +152,10 @@ class QuotesController extends BaseApiController
         if ($error) return $error;
 
         $this->quoteModel->delete((int) $quote['id']);
-        // The generated PDF must not stay behind in the folder it was filed in.
+        // The generated PDF must not stay behind in the folder it was filed in,
+        // and neither must the picture of the drawing it was built from.
         $this->folders->purge($quote);
+        $this->snapshots->purge($quote);
         return $this->respondSuccess(null, 'Quote deleted');
     }
 
@@ -196,6 +201,41 @@ class QuotesController extends BaseApiController
             'quote'               => $this->quotes->presentQuote($fresh),
             'drawing_out_of_date' => $this->quotes->drawingOutOfDate($fresh),
         ], 'Drawing saved');
+    }
+
+    /**
+     * POST /api/quotes/{uuid}/drawing/snapshot  { image: "data:image/png;base64,…" }
+     *
+     * The picture of the drawing that the PDF appendix is made from. Only the
+     * editor can draw the quote's vector data, so it rasterises its own SVG
+     * after a save and posts the PNG here. A failure is never fatal: the quote
+     * PDF is simply produced without an appendix.
+     */
+    public function saveDrawingSnapshot($uuid)
+    {
+        [, $quote, $error] = $this->authorizeQuote($uuid, Permissions::EDIT_REPORTS);
+        if ($error) return $error;
+
+        $image = (string) ($this->input()['image'] ?? '');
+
+        // An empty payload means the drawing no longer has anything in it, so the
+        // stored picture is stale and must go: a quote PDF should never carry an
+        // appendix showing a drawing that has been emptied.
+        if ($image === '') {
+            $this->snapshots->purge($quote);
+            return $this->respondSuccess(null, 'Drawing snapshot cleared');
+        }
+
+        try {
+            $this->snapshots->store($quote, $image);
+        } catch (DomainException $e) {
+            return $this->respondError($e->getMessage(), 422);
+        } catch (Throwable $e) {
+            log_message('error', 'Quote drawing snapshot failed: ' . $e->getMessage());
+            return $this->respondError('Could not save the drawing snapshot', 500);
+        }
+
+        return $this->respondSuccess(null, 'Drawing snapshot saved');
     }
 
     /** POST /api/quotes/{uuid}/drawing/validate  { drawing? } */

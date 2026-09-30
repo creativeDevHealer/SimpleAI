@@ -99,6 +99,7 @@ class QuoteDocumentService
             'client_signature'     => $isBoq ? null : ($quote['client_signature'] ?: null),
             'client_signed_name'   => $isBoq ? null : $quote['client_signed_name'],
             'signed_at'            => $isBoq ? null : $quote['signed_at'],
+            'drawing'              => $forPdf ? $this->drawingAppendix($quote) : null,
             'stamp'                => $quote['status'] === 'cancelled' ? $labels['cancelled'] : null,
         ];
     }
@@ -174,6 +175,7 @@ class QuoteDocumentService
             'client_signature'     => null,
             'client_signed_name'   => null,
             'signed_at'            => null,
+            'drawing'              => null,
             'stamp'                => $stamp,
             'cancel_reason'        => $invoice['status'] === 'cancelled' ? $invoice['cancel_reason'] : null,
         ];
@@ -362,6 +364,39 @@ class QuoteDocumentService
         return $forPdf ? $this->imageToBase64($path) : base_url($path);
     }
 
+    /**
+     * The drawing, as an appendix image for the PDF (client feedback, round 1:
+     * "when sending a quote, attach the drawing to the PDF as an appendix").
+     *
+     * Returns null — and the document then has no appendix at all — when the
+     * quote has no drawing (a `standard` quote), when the browser never managed
+     * to upload a snapshot of it, or when the organization turned the appendix
+     * off in the settings. It is only ever built for the PDF: the snapshot is a
+     * private file with no public URL, and the online document and the email
+     * would otherwise carry a megabyte of base64 for nothing.
+     */
+    private function drawingAppendix(array $quote): ?string
+    {
+        if (($quote['quote_type'] ?? '') === 'standard') {
+            return null;
+        }
+
+        if (!empty($quote['organization_id'])) {
+            $model    = new ReportSettingsModel();
+            $settings = $model->getByOrganization((int) $quote['organization_id']);
+            if (!$model->isQuoteDrawingAttached($settings)) {
+                return null;
+            }
+        }
+
+        try {
+            return (new QuoteDrawingSnapshotService())->dataUri($quote);
+        } catch (\Throwable $e) {
+            log_message('error', 'QuoteDocumentService drawing appendix error: ' . $e->getMessage());
+            return null;
+        }
+    }
+
     // =========================================================================
     // Formatting
     // =========================================================================
@@ -432,6 +467,8 @@ class QuoteDocumentService
             'paid'                 => 'PAID',
             'cancel_reason'        => 'Cancellation reason',
             'minimum_charge'       => 'Minimum charge',
+            'appendix_drawing'     => 'Appendix — Drawing',
+            'appendix_drawing_note' => 'The drawing the quantities in this quote were measured from.',
             'no_items'             => 'No items',
             'general'              => 'General',
             'email_greeting'       => 'Hello',
@@ -480,6 +517,8 @@ class QuoteDocumentService
             'paid'                 => 'שולם',
             'cancel_reason'        => 'סיבת ביטול',
             'minimum_charge'       => 'חיוב מינימום',
+            'appendix_drawing'     => 'נספח — שרטוט',
+            'appendix_drawing_note' => 'השרטוט שממנו נמדדו הכמויות בהצעה זו.',
             'no_items'             => 'אין פריטים',
             'general'              => 'כללי',
             'email_greeting'       => 'שלום',

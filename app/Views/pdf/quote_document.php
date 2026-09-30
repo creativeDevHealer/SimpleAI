@@ -156,6 +156,24 @@ $colCount = 3 + ($showP ? 2 : 0) + ($showP && $hasDiscount ? 1 : 0);
         }
         .stamp.paid { color: rgba(22, 163, 74, 0.14); }
         .empty { text-align: center; color: #9ca3af; padding: 24px; }
+        /* Appendix — the drawing, on a page of its own at the end. */
+        .appendix { page-break-before: always; break-before: page; padding-top: 4px; }
+        .appendix h2 {
+            margin: 0;
+            font-size: 15px;
+            color: #14532d;
+            border-bottom: 2px solid #2ab252;
+            padding-bottom: 6px;
+        }
+        .appendix p { margin: 6px 0 10px; color: #6b7280; font-size: 10px; }
+        .appendix-figure {
+            border: 1px solid #e5e7eb;
+            border-radius: 8px;
+            padding: 8px;
+            text-align: center;
+            background: #ffffff;
+        }
+        .appendix-figure img { max-width: 100%; max-height: 215mm; object-fit: contain; }
     </style>
 </head>
 
@@ -309,6 +327,17 @@ $colCount = 3 + ($showP ? 2 : 0) + ($showP && $hasDiscount ? 1 : 0);
                     </div>
                 </div>
             <?php endif; ?>
+        </div>
+    <?php endif; ?>
+
+    <?php /* The drawing, when the quote has one and the appendix is switched on. */ ?>
+    <?php if (!empty($doc['drawing'])): ?>
+        <div class="appendix">
+            <h2><?= esc($l['appendix_drawing']) ?></h2>
+            <p><?= esc($l['appendix_drawing_note']) ?></p>
+            <div class="appendix-figure">
+                <img src="<?= $doc['drawing'] ?>" alt="">
+            </div>
         </div>
     <?php endif; ?>
 </body>

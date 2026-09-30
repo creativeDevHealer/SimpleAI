@@ -16,6 +16,9 @@ const OUTBOX_KEY = "quote_outbox_v1";
 const CATALOG_KEY = "quote_catalog_v1";
 const DRAWING_DEBOUNCE = 1200;
 const HEADER_DEBOUNCE = 800;
+// The PDF appendix picture is taken after the drawing itself is saved, so it is
+// never produced while the user is still drawing.
+const SNAPSHOT_DEBOUNCE = 2500;
 
 function readJson(key, fallback) {
   try {
@@ -63,6 +66,12 @@ let drawingTimer = null;
 let headerTimer = null;
 let flushing = false;
 let onlineListenerAttached = false;
+// The drawing editor hands the store a function that rasterises its canvas.
+// Only the editor can draw the quote's vector data, and it is only mounted on
+// the drawing screen — everywhere else the stored snapshot simply stays as it is.
+let snapshotTimer = null;
+let snapshotProvider = null;
+let snapshotting = false;
 
 export const useQuoteStore = defineStore("quote", {
   state: () => ({
@@ -131,6 +140,7 @@ export const useQuoteStore = defineStore("quote", {
     reset() {
       clearTimeout(drawingTimer);
       clearTimeout(headerTimer);
+      clearTimeout(snapshotTimer);
       this.$reset();
     },
 
@@ -458,6 +468,7 @@ export const useQuoteStore = defineStore("quote", {
         this.drawingOutOfDate = res.data.drawing_out_of_date;
         this.dequeue(this.uuid, "drawing");
         this.markSaved();
+        this.queueSnapshot();
         return true;
       }
       if (isNetworkFailure(res)) {
@@ -470,8 +481,71 @@ export const useQuoteStore = defineStore("quote", {
       return false;
     },
 
+    // ── Drawing snapshot (the appendix of the quote PDF) ──────────────────
+
+    /**
+     * The drawing screen registers the function that rasterises its canvas, and
+     * unregisters it when it leaves. Kept outside the state on purpose: it is a
+     * callback, not data to make reactive or to cache.
+     */
+    setSnapshotProvider(fn) {
+      clearTimeout(snapshotTimer);
+      snapshotProvider = typeof fn === "function" ? fn : null;
+    },
+
+    queueSnapshot() {
+      if (!snapshotProvider) return;
+      clearTimeout(snapshotTimer);
+      snapshotTimer = setTimeout(() => this.sendSnapshot(), SNAPSHOT_DEBOUNCE);
+    },
+
+    /**
+     * Uploads a picture of the drawing for the PDF appendix. Best effort by
+     * design: without it the quote PDF is produced exactly as before, so a
+     * failure is never reported to the user or allowed to block a save.
+     *
+     * `block: false` waits for the picture to be taken — that part needs the
+     * editor to still be on screen — but lets the upload finish on its own.
+     */
+    async sendSnapshot({ block = true } = {}) {
+      clearTimeout(snapshotTimer);
+      const provider = snapshotProvider;
+      if (!provider || !this.uuid || this.isLocalOnly || snapshotting || !isOnline()) return false;
+
+      snapshotting = true;
+
+      // An emptied drawing must clear the stored picture, not leave the last
+      // one behind: otherwise the quote PDF keeps an appendix showing a drawing
+      // the customer no longer has. An empty payload tells the server to drop it.
+      const hasElements = (this.drawing?.elements || []).length > 0;
+      let image = "";
+      if (hasElements) {
+        try {
+          image = await provider();
+        } catch {
+          image = null;
+        }
+        if (!image) {
+          snapshotting = false;
+          return false;
+        }
+      }
+
+      const upload = QuoteApi.saveDrawingSnapshot(this.uuid, image)
+        .then((res) => !!res?.status)
+        .catch(() => false)
+        .finally(() => {
+          snapshotting = false;
+        });
+      return block ? upload : true;
+    },
+
     async saveAll() {
       const [a, b] = await Promise.all([this.saveHeaderNow(), this.saveDrawingNow()]);
+      // Leaving the drawing screen comes through here, so the appendix never
+      // lags a change behind the drawing — without making the user wait for
+      // the upload before the next screen opens.
+      await this.sendSnapshot({ block: false });
       return a && b;
     },
 

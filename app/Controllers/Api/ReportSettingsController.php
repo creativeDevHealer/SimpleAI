@@ -59,6 +59,7 @@ class ReportSettingsController extends BaseApiController
                 'show_handled_issues' => true,
                 'hide_summary_boxes' => false,
                 'send_report_email' => true,
+                'attach_quote_drawing' => true,
             ];
         }
 
@@ -110,6 +111,11 @@ class ReportSettingsController extends BaseApiController
 
         if (array_key_exists('send_report_email', $json)) {
             $data['send_report_email'] = (bool)$json['send_report_email'];
+        }
+
+        // Whether the quote drawing is attached to the quote PDF as an appendix.
+        if (array_key_exists('attach_quote_drawing', $json)) {
+            $data['attach_quote_drawing'] = (bool)$json['attach_quote_drawing'];
         }
 
         // Validate percentages
