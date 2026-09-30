@@ -49,7 +49,7 @@ import { openUrl } from '@/utils/fileSave'
 
 /**
  * Send a document to the client: WhatsApp, Gmail, an email with the PDF
- * attached (sent by SimpleAI) or the link itself.
+ * attached (sent by inspectoAI) or the link itself.
  */
 const props = defineProps({
     modelValue: { type: Boolean, default: false },

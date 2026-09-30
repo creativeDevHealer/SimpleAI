@@ -1,5 +1,7 @@
 import api, { fetchApi } from "@/plugins/axios";
 import { fileNameFromDisposition, saveBlob } from "@/utils/fileSave";
+import { getApiBaseUrl } from "@/config/baseUrl";
+import { getToken } from "@/utils/tokenStorage";
 
 /**
  * API client for price quotes, price lists and customer invoices
@@ -10,6 +12,29 @@ import { fileNameFromDisposition, saveBlob } from "@/utils/fileSave";
 const q = (uuid) => `api/quotes/${encodeURIComponent(uuid)}`;
 const pl = (uuid) => `api/price-lists/${encodeURIComponent(uuid)}`;
 const inv = (uuid) => `api/customer-invoices/${encodeURIComponent(uuid)}`;
+
+/**
+ * A stored quote PDF is served by an authenticated endpoint, never from the
+ * public web root: it holds customer names, prices and claim numbers. The PDF
+ * opens in a browser tab, so the token travels in the query string — the same
+ * way an inspection report PDF is opened.
+ */
+export async function quotePdfUrl(uuid, mode = "quote") {
+  const token = await getToken();
+  const query = new URLSearchParams();
+  if (mode && mode !== "quote") query.set("mode", mode);
+  if (token) query.set("token", token);
+  const search = query.toString();
+  return `${getApiBaseUrl()}/api/quotes/${encodeURIComponent(uuid)}/pdf${search ? `?${search}` : ""}`;
+}
+
+/** Adds the caller's token to a file URL the server handed back. */
+export async function withAuthToken(url) {
+  if (!url) return url;
+  const token = await getToken();
+  if (!token || url.includes("token=")) return url;
+  return `${url}${url.includes("?") ? "&" : "?"}token=${encodeURIComponent(token)}`;
+}
 
 const get = (url, params = {}) => fetchApi(url, { method: "GET", params });
 const post = (url, data = {}) => fetchApi(url, { method: "POST", data });

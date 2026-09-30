@@ -47,6 +47,25 @@
             </div>
         </div>
 
+        <!-- ═══ APP LANGUAGE ═══ -->
+        <!-- Outside the tabs on purpose: the tabs depend on role and plan, and
+             every user must be able to reach the language switch. -->
+        <div class="sh-language">
+            <div class="sh-language-head">
+                <v-icon size="18" color="#1d9d47">mdi-translate</v-icon>
+                <span>{{ t('settings.language.title') }}</span>
+            </div>
+            <p class="sh-language-hint">{{ t('settings.language.hint') }}</p>
+            <div class="sh-language-options">
+                <button v-for="option in languageOptions" :key="option.value" type="button"
+                    :class="['sh-language-btn', { active: language === option.value }]"
+                    :aria-pressed="language === option.value" @click="setLanguage(option.value)">
+                    <span>{{ option.label }}</span>
+                    <v-icon v-if="language === option.value" size="16">mdi-check</v-icon>
+                </button>
+            </div>
+        </div>
+
         <!-- ═══ CONTENT ═══ -->
         <div v-if="canReportSettings && tab === 'report'" class="sh-pane sh-pane-report">
             <ReportSettings :on-back="goBack" />
@@ -76,6 +95,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { getImgUrl } from '@/utils/urlHelper'
 import { roleDisplayName } from '@/utils/roleName'
+import { useAppLanguage } from '@/composables/useAppLanguage'
 
 const ReportSettings = defineAsyncComponent(() => import('./ReportSettings.vue'))
 const OrganizationHub = defineAsyncComponent(() => import('./OrganizationHub.vue'))
@@ -84,6 +104,14 @@ const authStore = useAuthStore()
 const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
+
+// Each language is named in its own language, so someone who cannot read the
+// current one can still find theirs.
+const { language, setLanguage } = useAppLanguage()
+const languageOptions = [
+    { value: 'en', label: 'English' },
+    { value: 'he', label: 'עברית' },
+]
 
 // הגדרות דוח — מנהל ארגון בלבד (is_owner)
 const canReportSettings = computed(() => authStore.isOwner)
@@ -485,6 +513,69 @@ onMounted(() => {
 .sh-segment.single .sh-segment-btn {
     color: #1d9d47;
     cursor: default;
+}
+
+/* ════════════════════ APP LANGUAGE ════════════════════ */
+.sh-language {
+    max-width: 420px;
+    margin: 0 auto 18px;
+    padding: 14px 16px 16px;
+    background: rgba(255, 255, 255, 0.82);
+    backdrop-filter: blur(20px) saturate(1.6);
+    -webkit-backdrop-filter: blur(20px) saturate(1.6);
+    border: 1px solid rgba(255, 255, 255, 0.9);
+    border-radius: 18px;
+    box-shadow:
+        0 12px 32px rgba(16, 24, 40, 0.1),
+        0 2px 6px rgba(16, 24, 40, 0.04);
+}
+
+.sh-language-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: #243047;
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.sh-language-hint {
+    margin: 4px 0 12px;
+    color: #7d8794;
+    font-size: 12.5px;
+    line-height: 1.45;
+}
+
+.sh-language-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.sh-language-btn {
+    flex: 1 1 auto;
+    min-width: 120px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 11px 12px;
+    background: rgba(125, 135, 148, 0.08);
+    border: 1px solid transparent;
+    border-radius: 14px;
+    font-size: 13.5px;
+    font-weight: 700;
+    font-family: inherit;
+    color: #5b6472;
+    cursor: pointer;
+    transition: background 0.2s, color 0.2s;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.sh-language-btn.active {
+    background: linear-gradient(135deg, #1d9d47 0%, #29b252 55%, #53c66e 100%);
+    box-shadow: 0 4px 14px rgba(41, 178, 82, 0.35);
+    color: #fff;
 }
 
 /* ════════════════════ EMBEDDED: REPORT SETTINGS ════════════════════ */

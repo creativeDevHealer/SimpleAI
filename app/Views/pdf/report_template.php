@@ -1,11 +1,11 @@
 <?php $reportTheme = report_theme($organization ?? null); ?>
 <!DOCTYPE html>
-<html lang="he" dir="rtl">
+<html lang="en" dir="ltr">
 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=1200">
-    <title><?= esc($report['title'] ?? 'דוח בדיקה') ?></title>
+    <title><?= esc($report['title'] ?? 'Inspection Report') ?></title>
 
     <!-- Google Fonts - Rubik -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -49,7 +49,7 @@
             line-height: 1.6;
             color: var(--text-color);
             background: var(--bg-white);
-            direction: rtl;
+            direction: ltr;
             margin: 0;
             padding: 0;
         }
@@ -181,7 +181,7 @@
             border-radius: 10px;
         }
 
-        /* פריט רחב - תופס שתי עמודות */
+        /* Wide item - spans two columns */
         .header-info-item.wide {
             grid-column: 1 / -1;
         }
@@ -269,7 +269,7 @@
         .toc-number {
             font-weight: 600;
             color: var(--primary-color);
-            margin-left: 10px;
+            margin-right: 10px;
         }
 
         .toc-name {
@@ -318,7 +318,7 @@
 
         .category-icon {
             font-size: 20pt;
-            margin-left: 8px;
+            margin-right: 8px;
             display: inline-flex;
             align-items: center;
             vertical-align: middle;
@@ -368,7 +368,7 @@
 
         .issue-title {
             flex: 1;
-            margin-right: 10px;
+            margin-left: 10px;
             font-weight: 600;
             font-size: 14pt;
         }
@@ -377,7 +377,7 @@
             padding: 2px 10px;
             margin-bottom: 5px;
             background: #F5F5F5;
-            border-right: 3px solid #666666;
+            border-left: 3px solid #666666;
             border-radius: 4px;
             font-size: 14pt;
         }
@@ -386,7 +386,7 @@
             font-weight: 600;
             color: #333333;
             display: inline;
-            margin-left: 3px;
+            margin-right: 3px;
         }
 
         .location-text {
@@ -400,7 +400,7 @@
             border-radius: 4px;
             font-size: 9pt;
             font-weight: 600;
-            margin-right: 8px;
+            margin-left: 8px;
         }
 
         .issue-status.not-handled {
@@ -491,7 +491,7 @@
             padding: 2px 10px;
             margin-bottom: 5px;
             background: #F5F5F5;
-            border-right: 3px solid #666666;
+            border-left: 3px solid #666666;
             border-radius: 4px;
             font-size: 14pt;
         }
@@ -499,7 +499,7 @@
         .defect-number {
             font-weight: bold;
             color: #424242;
-            margin-left: 8px;
+            margin-right: 8px;
         }
 
         .defect-text {
@@ -519,7 +519,7 @@
             padding: 8px 10px;
             margin-bottom: 5px;
             background: #E3F2FD;
-            border-right: 3px solid var(--primary-color);
+            border-left: 3px solid var(--primary-color);
             border-radius: 4px;
             display: flex;
             gap: 10px;
@@ -597,7 +597,7 @@
             padding: 2px 10px;
             margin-bottom: 5px;
             background: #F5F5F5;
-            border-right: 3px solid #666666;
+            border-left: 3px solid #666666;
             border-radius: 4px;
             font-size: 14pt;
         }
@@ -606,7 +606,7 @@
             font-weight: 600;
             color: #333333;
             display: inline;
-            margin-left: 3px;
+            margin-right: 3px;
         }
 
         .recommendation-text {
@@ -687,7 +687,7 @@
 
         .cost-estimate-table td {
             padding: 3px 12px;
-            text-align: right;
+            text-align: left;
             border: 1px solid #ddd;
         }
 
@@ -823,7 +823,7 @@
                 page-break-inside: avoid;
             }
 
-            /* מניעת שורות יתומות */
+            /* Prevent orphan lines */
             p,
             li,
             .defect-item,
@@ -867,7 +867,7 @@
 
         .documents-list {
             list-style: disc;
-            padding-right: 20px;
+            padding-left: 20px;
         }
 
         .documents-list li {
@@ -885,10 +885,10 @@
             <div class="header-top">
 
                 <div class="report-title">
-                    <h1><?= esc($report['title'] ?? 'דוח בדיקה') ?></h1>
+                    <h1><?= esc($report['title'] ?? 'Inspection Report') ?></h1>
                     <div class="report-meta">
                         <?php if (!empty($report['file_name'])): ?>
-                            <span>שם קובץ: <?= esc($report['file_name']) ?></span>
+                            <span>File Name: <?= esc($report['file_name']) ?></span>
                         <?php endif; ?>
                     </div>
                 </div>
@@ -898,60 +898,67 @@
                 </div> -->
             </div>
 
-            <!-- פרטי דוח ראשיים -->
+            <!-- Main report details -->
             <div class="header-info">
                 <?php if (!empty($report['client_name'])): ?>
                     <div class="header-info-item">
-                        <span class="header-info-label">לקוח:</span>
+                        <span class="header-info-label">Client:</span>
                         <span class="header-info-value"><?= esc($report['client_name']) ?></span>
+                    </div>
+                <?php endif; ?>
+
+                <?php if (!empty($report['claim_number'])): ?>
+                    <div class="header-info-item">
+                        <span class="header-info-label">Claim Number:</span>
+                        <span class="header-info-value"><?= esc($report['claim_number']) ?></span>
                     </div>
                 <?php endif; ?>
 
                 <?php if (!empty($report['address'])): ?>
                     <div class="header-info-item">
-                        <span class="header-info-label">כתובת:</span>
+                        <span class="header-info-label">Address:</span>
                         <span class="header-info-value"><?= esc($report['address']) ?></span>
                     </div>
                 <?php endif; ?>
 
                 <?php if (!empty($report['phone'])): ?>
                     <div class="header-info-item">
-                        <span class="header-info-label">טלפון:</span>
+                        <span class="header-info-label">Phone:</span>
                         <span class="header-info-value"><?= esc($report['phone']) ?></span>
                     </div>
                 <?php endif; ?>
 
                 <?php if (!empty($report['editor_name'])): ?>
                     <div class="header-info-item">
-                        <span class="header-info-label">עורך הדוח:</span>
+                        <span class="header-info-label">Report Editor:</span>
                         <span class="header-info-value"><?= esc($report['editor_name']) ?></span>
                     </div>
                 <?php endif; ?>
 
                 <?php if (!empty($report['inspector_name'])): ?>
                     <div class="header-info-item">
-                        <span class="header-info-label">שם הבודק :</span>
+                        <span class="header-info-label">Inspector Name:</span>
                         <span class="header-info-value"><?= esc($report['inspector_name']) ?></span>
                     </div>
                 <?php endif; ?>
 
                 <?php if (!empty($report['visit_date'])): ?>
                     <div class="header-info-item">
-                        <span class="header-info-label">תאריך ביקור:</span>
+                        <span class="header-info-label">Visit Date:</span>
                         <span class="header-info-value"><?= date('d/m/Y', strtotime($report['visit_date'])) ?></span>
                     </div>
                 <?php endif; ?>
 
                 <?php if (!empty($report['revisit_date'])): ?>
                     <div class="header-info-item">
-                        <span class="header-info-label">תאריך ביקור חוזר:</span>
+                        <span class="header-info-label">Revisit Date:</span>
                         <span class="header-info-value"><?= date('d/m/Y', strtotime($report['revisit_date'])) ?></span>
                     </div>
                 <?php endif; ?>
 
                 <?php if (!empty($report['purpose'])): ?>
                     <div class="header-info-item wide">
-                        <span class="header-info-label">מטרת הבדיקה:</span>
+                        <span class="header-info-label">Inspection Purpose:</span>
                         <span class="header-info-value"><?= nl2br(esc($report['purpose'])) ?></span>
                     </div>
                 <?php endif; ?>
@@ -964,7 +971,7 @@
              ====================================== -->
         <?php if (!empty($report['include_testimony']) && !empty($report['testimony_text'])): ?>
             <div class="info-box">
-                <div class="info-box-title">עדות</div>
+                <div class="info-box-title">Testimony</div>
                 <div class="testimony-text"><?= nl2br(esc($report['testimony_text'])) ?></div>
             </div>
         <?php endif; ?>
@@ -976,7 +983,7 @@
              ====================================== -->
         <?php if (!empty($report['structure_description'])): ?>
             <div class="info-box">
-                <div class="info-box-title">תיאור המבנה</div>
+                <div class="info-box-title">Structure Description</div>
                 <p><?= nl2br(esc($report['structure_description'])) ?></p>
             </div>
         <?php endif; ?>
@@ -986,8 +993,8 @@
              ====================================== -->
         <?php if (!empty($report['structure_image'])): ?>
             <div class="structure-image-section">
-                <div class="structure-image-title">תמונה כללית</div>
-                <img class="structure-image" src="<?= esc($report['structure_image_pdf_src'] ?? $report['structure_image']) ?>" alt="תמונה כללית" />
+                <div class="structure-image-title">Structure Image</div>
+                <img class="structure-image" src="<?= esc($report['structure_image_pdf_src'] ?? $report['structure_image']) ?>" alt="Structure Image" />
             </div>
         <?php endif; ?>
 
@@ -996,17 +1003,17 @@
              ====================================== -->
         <?php if (!empty($report['documents_reviewed'])): ?>
             <div class="info-box documents-section">
-                <div class="info-box-title">מסמכים שנבדקו</div>
+                <div class="info-box-title">Documents Reviewed</div>
                 <p><?= nl2br(esc($report['documents_reviewed'])) ?></p>
             </div>
         <?php endif; ?>
 
         <!-- ======================================
              Report Settings - Background Info (Page 2+)
-             הגדרות דוח - מידע רקע (עמוד שני והלאה)
+             Report settings - background information (page two onwards)
              ====================================== -->
         <?php
-        // בדיקה אם יש להציג פרטי בודק מההגדרות
+        // Check whether the inspector details from the settings should be shown
         $shouldShowInspectorDetails = !empty($report['show_inspector_details']) && !empty($reportSettings);
 
         if ($shouldShowInspectorDetails) {
@@ -1021,7 +1028,7 @@
             $hasReportSettings = false;
         }
 
-        // בדיקה אם יש ממצאים גלויים (לא טופלו) - למניעת דפים ריקים
+        // Check whether there are visible issues (not handled) - to avoid empty pages
         $showHandledIssues = !empty($reportSettings['show_handled_issues']);
         $hasVisibleIssues = false;
         foreach ($issues as $_issue) {
@@ -1035,42 +1042,42 @@
             <div class="page-break"></div>
         <?php endif; ?>
         <?php if ($hasReportSettings): ?>
-            <!-- פרטי השכלה -->
+            <!-- Education details -->
             <?php if (!empty($reportSettings['education'])): ?>
                 <div class="info-box">
-                    <div class="info-box-title">פרטי השכלה</div>
+                    <div class="info-box-title">Education Details</div>
                     <p><?= nl2br(esc($reportSettings['education'])) ?></p>
                 </div>
             <?php endif; ?>
 
-            <!-- ניסיון רלוונטי -->
+            <!-- Relevant experience -->
             <?php if (!empty($reportSettings['experience'])): ?>
                 <div class="info-box">
-                    <div class="info-box-title">ניסיון רלוונטי</div>
+                    <div class="info-box-title">Relevant Experience</div>
                     <p><?= nl2br(esc($reportSettings['experience'])) ?></p>
                 </div>
             <?php endif; ?>
 
-            <!-- כלי מקצועיים -->
+            <!-- Professional tools -->
             <?php if (!empty($reportSettings['professional_tools'])): ?>
                 <div class="info-box">
-                    <div class="info-box-title">כלים מקצועיים שהיו לעזר במהלך הבדיקה</div>
+                    <div class="info-box-title">Professional Tools Used During Inspection</div>
                     <p><?= nl2br(esc($reportSettings['professional_tools'])) ?></p>
                 </div>
             <?php endif; ?>
 
-            <!-- עקרונות הבדיקה -->
+            <!-- Inspection principles -->
             <?php if (!empty($reportSettings['inspection_principles'])): ?>
                 <div class="info-box">
-                    <div class="info-box-title">עקרונות הבדיקה</div>
+                    <div class="info-box-title">Inspection Principles</div>
                     <p><?= nl2br(esc($reportSettings['inspection_principles'])) ?></p>
                 </div>
             <?php endif; ?>
 
-            <!-- נקודות נוספות -->
+            <!-- Additional notes -->
             <?php if (!empty($reportSettings['additional_notes'])): ?>
                 <div class="info-box">
-                    <div class="info-box-title">נקודות נוספות</div>
+                    <div class="info-box-title">Additional Notes</div>
                     <p><?= nl2br(esc($reportSettings['additional_notes'])) ?></p>
                 </div>
             <?php endif; ?>
@@ -1083,11 +1090,11 @@
              ====================================== -->
         <?php if (!empty($categories)): ?>
             <?php
-            // סינון תקלות טופל מאינדקס התוכן
+            // Filter handled issues out of the table of contents
             $visibleIssues = array_filter($issues, function ($issue) use ($showHandledIssues) {
                 return $showHandledIssues || !in_array($issue['status'] ?? '', ['handled', 'completed']);
             });
-            // מספור רציף רק לקטגוריות עם ליקויים
+            // Sequential numbering only for categories that have defects
             $categoryDisplayNumbers = [];
             $currentNumber = 1;
             foreach ($categories as $category) {
@@ -1105,18 +1112,18 @@
             ?>
             <?php if (empty($reportSettings['hide_toc'])): ?>
                 <div class="toc">
-                    <h2 class="toc-title">תוכן עניינים</h2>
+                    <h2 class="toc-title">Table of Contents</h2>
                     <ul class="toc-list">
                         <?php foreach ($categories as $category): ?>
                             <?php
-                            // ספירת תקלות בקטגוריה (ללא טופל)
+                            // Count issues in the category (excluding handled ones)
                             $categoryIssueCount = 0;
                             foreach ($visibleIssues as $issue) {
                                 if (($issue['category_id'] ?? 0) == $category['id']) {
                                     $categoryIssueCount++;
                                 }
                             }
-                            // דלג על קטגוריות ללא תקלות
+                            // Skip categories without issues
                             if ($categoryIssueCount === 0) {
                                 continue;
                             }
@@ -1125,7 +1132,7 @@
                             <li class="toc-item">
                                 <span class="toc-number"><?= $displayNumber ?></span>
                                 <span class="toc-name"><?= esc($category['name']) ?></span>
-                                <span class="toc-count">(<?= $categoryIssueCount ?> ממצאים)</span>
+                                <span class="toc-count">(<?= $categoryIssueCount ?> issues)</span>
                             </li>
                         <?php endforeach; ?>
                     </ul>
@@ -1141,7 +1148,7 @@
              Issues by Category
              ====================================== -->
         <?php
-        // קיבוץ תקלות לפי קטגוריה (ללא תקלות שטופלו, אלא אם הגדרה מופעלת)
+        // Group issues by category (excluding handled issues, unless the setting is enabled)
         $issuesByCategory = [];
         foreach ($issues as $issue) {
             if (!$showHandledIssues && in_array($issue['status'] ?? '', ['handled', 'completed'])) {
@@ -1179,17 +1186,17 @@
                             <article class="issue-card">
                                 <div class="issue-header">
                                     <span class="issue-number"><?= $issueNewDisplayNum ?></span>
-                                    <span class="issue-title">ממצא: <?= esc($issue['name']) ?></span>
+                                    <span class="issue-title">Issue: <?= esc($issue['name']) ?></span>
                                     <div style="display: flex; align-items: center; gap: 8px;">
                                         <?php if (!empty($issue['status']) && $issue['status'] !== 'not-display'): ?>
                                             <?php
                                             $statusLabels = [
-                                                'not-handled' => 'לא טופל',
-                                                'not-relevant' => 'לא רלוונטי',
-                                                'handled' => 'טופל',
-                                                'partially-handled' => 'טופל חלקית',
-                                                'in-progress' => 'בטיפול',
-                                                'completed' => 'טופל'
+                                                'not-handled' => 'Not Handled',
+                                                'not-relevant' => 'Not Relevant',
+                                                'handled' => 'Handled',
+                                                'partially-handled' => 'Partially Handled',
+                                                'in-progress' => 'In Progress',
+                                                'completed' => 'Handled'
                                             ];
                                             $statusClass = $issue['status'] ?? 'not-handled';
                                             $statusLabel = $statusLabels[$statusClass] ?? $issue['status'];
@@ -1200,21 +1207,21 @@
                                         <?php if (!empty($issue['control_status']) && $issue['control_status'] !== 'not-display'): ?>
                                             <?php
                                             $controlStatusLabels = [
-                                                'valid' => 'תקין',
-                                                'invalid' => 'לא תקין',
-                                                'needs-improvement' => 'נדרש לשפר',
-                                                'not-relevant' => 'לא רלוונטי',
+                                                'valid' => 'Valid',
+                                                'invalid' => 'Invalid',
+                                                'needs-improvement' => 'Needs Improvement',
+                                                'not-relevant' => 'Not Relevant',
                                             ];
                                             $controlStatusLabel = $controlStatusLabels[$issue['control_status']] ?? $issue['control_status'];
                                             ?>
-                                            <span class="issue-status control-<?= esc($issue['control_status']) ?>">בקרה: <?= esc($controlStatusLabel) ?></span>
+                                            <span class="issue-status control-<?= esc($issue['control_status']) ?>">Control: <?= esc($controlStatusLabel) ?></span>
                                         <?php endif; ?>
 
                                     </div>
                                 </div>
 
                                 <div class="issue-body">
-                                    <!-- ליקויים -->
+                                    <!-- Defects -->
                                     <?php if (!empty($issue['defects'])): ?>
                                         <div class="issue-section">
                                             <ul class="defects-list">
@@ -1229,25 +1236,25 @@
                                             </ul>
                                             <?php if (!empty($issue['location'])): ?>
                                                 <div class="issue-location">
-                                                    <span class="location-title">מיקום:</span><span class="location-text"> <?= esc($issue['location']) ?></span>
+                                                    <span class="location-title">Location:</span><span class="location-text"> <?= esc($issue['location']) ?></span>
                                                 </div>
                                             <?php endif; ?>
 
-                                            <!-- המלצה -->
+                                            <!-- Recommendation -->
                                             <?php if (!empty($issue['recommendation'])): ?>
                                                 <div class="recommendation-box">
-                                                    <span class="recommendation-title">המלצה:</span> <span class="recommendation-text"><?= nl2br(esc($issue['recommendation'])) ?></span>
+                                                    <span class="recommendation-title">Recommendation:</span> <span class="recommendation-text"><?= nl2br(esc($issue['recommendation'])) ?></span>
                                                 </div>
                                             <?php endif; ?>
 
-                                            <!-- עלות -->
+                                            <!-- Cost -->
                                             <?php if (!empty($issue['has_cost']) && !empty($issue['price_per_unit'])): ?>
                                                 <div class="cost-section">
                                                     <div class="cost-details">
-                                                        <span class="cost-label">עלות משוערת:</span>
+                                                        <span class="cost-label">Estimated Cost:</span>
                                                         <?php if (!empty($issue['quantity']) && $issue['quantity'] > 1): ?>
                                                             <span class="cost-breakdown">
-                                                                <?= number_format($issue['price_per_unit'], 2) ?> ₪ × <?= $issue['quantity'] ?> <?= $issue['unit'] ?? 'יח\'' ?>
+                                                                <?= number_format($issue['price_per_unit'], 2) ?> ₪ × <?= $issue['quantity'] ?> <?= $issue['unit'] ?? 'units' ?>
                                                             </span>
                                                         <?php endif; ?>
                                                     </div>
@@ -1262,15 +1269,15 @@
                                     <?php endif; ?>
 
 
-                                    <!-- תמונות -->
+                                    <!-- Images -->
                                     <?php if (!empty($issue['images'])): ?>
                                         <!-- <div class="page-break"></div> -->
                                         <div class="issue-section">
-                                            <h4 class="issue-section-title">תמונות:</h4>
+                                            <h4 class="issue-section-title">Images:</h4>
                                             <div class="images-grid">
                                                 <?php foreach ($issue['images'] as $image): ?>
                                                     <div class="image-item">
-                                                        <img src="<?= esc($image['pdf_src'] ?? ($baseUrl . $image['image_path'] . '?t=' . (isset($image['updated_at']) ? strtotime($image['updated_at']) : time()))) ?>" alt="תמונה" onerror="this.style.display='none'">
+                                                        <img src="<?= esc($image['pdf_src'] ?? ($baseUrl . $image['image_path'] . '?t=' . (isset($image['updated_at']) ? strtotime($image['updated_at']) : time()))) ?>" alt="Image" onerror="this.style.display='none'">
                                                         <?php if (!empty($image['caption'])): ?>
                                                             <div class="image-caption"><?= esc($image['caption']) ?></div>
                                                         <?php endif; ?>
@@ -1281,10 +1288,10 @@
                                     <?php endif; ?>
 
 
-                                    <!-- תקנים -->
+                                    <!-- Standards -->
                                     <?php if (!empty($issue['standards'])): ?>
                                         <div class="issue-section">
-                                            <h4 class="issue-section-title">תקן וכללי מקצוע:</h4>
+                                            <h4 class="issue-section-title">Standards and Professional Rules:</h4>
                                             <ul class="standards-list">
                                                 <?php foreach ($issue['standards'] as $standard): ?>
                                                     <li class="standard-item">
@@ -1302,10 +1309,10 @@
                                         </div>
                                     <?php endif; ?>
 
-                                    <!-- תקן מותאם אישית -->
+                                    <!-- Custom standard -->
                                     <?php if (!empty($issue['custom_standard'])): ?>
                                         <div class="issue-section">
-                                            <h4 class="issue-section-title">תקן וכללי מקצוע</h4>
+                                            <h4 class="issue-section-title">Standards and Professional Rules</h4>
                                             <p><?= nl2br(esc($issue['custom_standard'])) ?></p>
                                         </div>
                                     <?php endif; ?>
@@ -1322,11 +1329,11 @@
              Summary Section
              ====================================== -->
         <section class="summary-section">
-            <h2 class="summary-title">סיכום הדוח</h2>
+            <h2 class="summary-title">Report Summary</h2>
 
             <?php if ($totals['total_cost'] > 0): ?>
                 <?php
-                // בדיקה אם יש תקלות גלויות עם עלות (אחרי סינון טופל)
+                // Check whether there are visible issues with a cost (after filtering handled ones)
                 $hasVisibleCostIssues = false;
                 foreach ($issues as $_ci) {
                     if (!$showHandledIssues && in_array($_ci['status'] ?? '', ['handled', 'completed'])) continue;
@@ -1337,9 +1344,9 @@
                 }
                 ?>
                 <?php if ($hasVisibleCostIssues): ?>
-                    <h3 style="font-size: 18pt; color: var(--secondary-color); margin-bottom: 20px; text-align: center; font-weight: 500;">אומדן עלויות</h3>
+                    <h3 style="font-size: 18pt; color: var(--secondary-color); margin-bottom: 20px; text-align: center; font-weight: 500;">Cost Estimate</h3>
                     <?php
-                    // שימוש באחוזים מהגדרות הדוח
+                    // Use the percentages from the report settings
                     $subtotal = $totals['total_cost'];
                     $supervisionPercent = $totals['supervision_percent'] ?? 10;
                     $vatPercent = $totals['vat_percent'] ?? 18;
@@ -1352,12 +1359,12 @@
                         <thead>
                             <tr>
                                 <th>#</th>
-                                <th>נושא</th>
-                                <th>הליקוי</th>
-                                <th>כמות</th>
-                                <th>יחידה</th>
-                                <th>מחיר ליחידה</th>
-                                <th>סה"כ מחיר</th>
+                                <th>Subject</th>
+                                <th>Defect</th>
+                                <th>Quantity</th>
+                                <th>Unit</th>
+                                <th>Price Per Unit</th>
+                                <th>Total Price</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -1378,7 +1385,7 @@
                                     if (count($defectWords) > 15) {
                                         $defectPreview .= '...';
                                     }
-                                    // מציאת שם הקטגוריה
+                                    // Find the category name
                                     $categoryName = '';
                                     foreach ($categories as $cat) {
                                         if ($cat['id'] == ($issue['category_id'] ?? 0)) {
@@ -1386,7 +1393,7 @@
                                             break;
                                         }
                                     }
-                                    // שימוש ב-display_number מתוקן לפי מספרי הקטגוריה הנכונים אחרי סינון
+                                    // Use a display_number corrected to the right category numbers after filtering
                                     $catCorrectedNum = $categoryDisplayNumbers[$issue['category_id']] ?? ($issue['category_number'] ?? null);
                                     $issueDisplayNumber = $catCorrectedNum !== null ? $catCorrectedNum . '.' . $issue['issue_number'] : $issue['display_number'];
                                     ?>
@@ -1395,7 +1402,7 @@
                                         <td><?= esc($categoryName) ?></td>
                                         <td><?= esc($defectPreview !== '' ? $defectPreview : $issueDisplayNumber) ?></td>
                                         <td><?= $issue['quantity'] ?? 1 ?></td>
-                                        <td><?= esc($issue['unit'] ?? 'יחידת מידה') ?></td>
+                                        <td><?= esc($issue['unit'] ?? 'Unit') ?></td>
                                         <td><?= number_format($issue['price_per_unit'], 2) ?>₪</td>
                                         <td><?= number_format($issue['price_per_unit'] * ($issue['quantity'] ?? 1), 2) ?>₪</td>
                                     </tr>
@@ -1404,23 +1411,23 @@
                         </tbody>
                         <tfoot>
                             <tr class="total-row">
-                                <td colspan="6" style="text-align: right;">סה"כ עלות</td>
+                                <td colspan="6" style="text-align: left;">Total Cost</td>
                                 <td><?= number_format($subtotal, 2) ?>₪</td>
                             </tr>
                             <?php if ($supervisionPercent > 0): ?>
                                 <tr class="supervision-row">
-                                    <td colspan="6" style="text-align: right;">סה"כ עלויות לאחר פיקוח (<?= $supervisionPercent ?>%)</td>
+                                    <td colspan="6" style="text-align: left;">Total costs after supervision (<?= $supervisionPercent ?>%)</td>
                                     <td><?= number_format($afterSupervision, 2) ?>₪</td>
                                 </tr>
                             <?php endif; ?>
                             <?php if ($batzamPercent > 0): ?>
                                 <tr class="supervision-row">
-                                    <td colspan="6" style="text-align: right;">סה"כ עלויות לאחר בצ"מ (<?= $batzamPercent ?>%)</td>
+                                    <td colspan="6" style="text-align: left;">Total costs after Batz"am (<?= $batzamPercent ?>%)</td>
                                     <td><?= number_format($afterBatzam, 2) ?>₪</td>
                                 </tr>
                             <?php endif; ?>
                             <tr class="vat-row">
-                                <td colspan="6" style="text-align: right;">סה"כ עלויות לאחר תוספת מע"מ (<?= $vatPercent ?>%)</td>
+                                <td colspan="6" style="text-align: left;">Total costs including VAT (<?= $vatPercent ?>%)</td>
                                 <td><?= number_format($finalTotal, 2) ?>₪</td>
                             </tr>
                         </tfoot>
@@ -1438,17 +1445,17 @@
                 <div class="summary-grid">
                     <div class="summary-card">
                         <div class="summary-card-value"><?= $nonEmptyCategoryCount ?></div>
-                        <div class="summary-card-label">קטגוריות</div>
+                        <div class="summary-card-label">Categories</div>
                     </div>
 
                     <div class="summary-card">
                         <div class="summary-card-value"><?= $totals['issue_count'] ?></div>
-                        <div class="summary-card-label">ממצאים</div>
+                        <div class="summary-card-label">Issues</div>
                     </div>
 
                     <div class="summary-card">
                         <div class="summary-card-value"><?= $totals['defect_count'] ?></div>
-                        <div class="summary-card-label">ליקויים</div>
+                        <div class="summary-card-label">Defects</div>
                     </div>
                 </div>
             <?php endif; ?>
@@ -1457,7 +1464,7 @@
                 <div class="summary-grid" style="margin-top: 13px;">
                     <div class="summary-card total-cost-card" style="grid-column: span 3;">
                         <div class="summary-card-value"><?= $totals['formatted_cost'] ?></div>
-                        <div class="summary-card-label">סה"כ עלות משוערת לתיקונים</div>
+                        <div class="summary-card-label">Total Estimated Repair Cost</div>
                     </div>
                 </div>
             <?php endif; ?> -->
@@ -1468,8 +1475,18 @@
              ====================================== -->
         <?php if (!empty($report['notes'])): ?>
             <section class="notes-section">
-                <h3 class="notes-title">הערות נוספות</h3>
+                <h3 class="notes-title">Additional Notes</h3>
                 <div class="notes-content"><?= esc($report['notes']) ?></div>
+            </section>
+        <?php endif; ?>
+
+        <!-- ======================================
+             Conclusions Section
+             ====================================== -->
+        <?php if (!empty($report['conclusions'])): ?>
+            <section class="notes-section">
+                <h3 class="notes-title">Conclusions</h3>
+                <div class="notes-content"><?= esc($report['conclusions']) ?></div>
             </section>
         <?php endif; ?>
 
@@ -1477,30 +1494,30 @@
              Signature Section
              ====================================== -->
         <section class="signature-section">
-            <!-- חתימת עורך הדוח (מהגדרות הדוח) - מעל לחתימת הלקוח -->
+            <!-- Report editor signature (from the report settings) - above the client signature -->
             <div class="signature-box">
                 <div class="signature-line">
                     <?php if (!empty($reportSettings['signature'])): ?>
-                        <img src="<?= esc($reportSettings['signature_pdf_src'] ?? $reportSettings['signature']) ?>" alt="חתימת עורך הדוח" class="signature-image" onerror="this.style.display='none'">
+                        <img src="<?= esc($reportSettings['signature_pdf_src'] ?? $reportSettings['signature']) ?>" alt="Report Editor Signature" class="signature-image" onerror="this.style.display='none'">
                     <?php endif; ?>
                 </div>
-                <div class="signature-label">חתימת עורך הדוח</div>
+                <div class="signature-label">Report Editor Signature</div>
             </div>
 
-            <!-- חתימת לקוח -->
+            <!-- Client signature -->
             <?php if (!empty($report['client_signature'])): ?>
                 <div class="signature-box">
                     <div class="signature-line">
 
-                        <img src="<?= esc($report['client_signature_pdf_src'] ?? $report['client_signature']) ?>" alt="חתימת לקוח" class="signature-image" onerror="this.style.display='none'">
+                        <img src="<?= esc($report['client_signature_pdf_src'] ?? $report['client_signature']) ?>" alt="Client Signature" class="signature-image" onerror="this.style.display='none'">
 
                     </div>
-                    <div class="signature-label">חתימת לקוח</div>
+                    <div class="signature-label">Client Signature</div>
                 </div>
             <?php endif; ?>
         </section>
 
-        <!-- Footer מופיע אוטומטית בתחתית כל עמוד דרך Browsershot -->
+        <!-- Footer is added automatically at the bottom of every page by Browsershot -->
     </div>
 </body>
 

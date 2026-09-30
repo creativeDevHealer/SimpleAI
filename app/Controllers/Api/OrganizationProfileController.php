@@ -36,7 +36,7 @@ class OrganizationProfileController extends BaseApiController
 
         $org = $this->orgModel->find($user->organization_id);
         if (!$org) {
-            return $this->respondError('ארגון לא נמצא', 404);
+            return $this->respondError('Organization not found', 404);
         }
 
         return $this->respondSuccess([
@@ -69,7 +69,7 @@ class OrganizationProfileController extends BaseApiController
         $organizationId = (int) $user->organization_id;
         $organization = $this->orgModel->find($organizationId);
         if (!$organization) {
-            return $this->respondError('ארגון לא נמצא', 404);
+            return $this->respondError('Organization not found', 404);
         }
 
         $update = [];
@@ -85,10 +85,10 @@ class OrganizationProfileController extends BaseApiController
         if ($logo && $logo->isValid() && !$logo->hasMoved()) {
             $allowed = ['image/jpeg', 'image/jpg', 'image/png', 'image/x-png', 'image/webp'];
             if (!in_array($logo->getMimeType(), $allowed)) {
-                return $this->respondError('סוג קובץ לא נתמך. מותר JPG, PNG או WebP בלבד', 400);
+                return $this->respondError('Unsupported file type. Only JPG, PNG or WebP are allowed', 400);
             }
             if ($logo->getSize() > 2 * 1024 * 1024) {
-                return $this->respondError('הקובץ גדול מדי. מקסימום 2MB', 400);
+                return $this->respondError('The file is too large. Maximum 2MB', 400);
             }
 
             if (!empty($organization['logo'])) {
@@ -112,13 +112,13 @@ class OrganizationProfileController extends BaseApiController
         }
 
         if (empty($update)) {
-            return $this->respondError('אין נתונים לעדכון', 400);
+            return $this->respondError('No data to update', 400);
         }
 
         $update['updated_at'] = date('Y-m-d H:i:s');
         $this->orgModel->update($organizationId, $update);
 
-        return $this->respondSuccess($this->orgModel->find($organizationId), 'פרופיל הארגון עודכן בהצלחה');
+        return $this->respondSuccess($this->orgModel->find($organizationId), 'Organization profile updated successfully');
     }
 
     private function canEditProfile(object $user): bool

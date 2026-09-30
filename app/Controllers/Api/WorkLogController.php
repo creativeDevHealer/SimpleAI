@@ -67,7 +67,7 @@ class WorkLogController extends BaseApiController
         $userData = $this->checkToken();
         if (!$userData) return $this->respondUnauthorized();
         if (!$this->userHasPermission($userData, Permissions::CREATE_REPORTS)) {
-            return $this->respondForbidden('אין לך הרשאה ליצור דוחות');
+            return $this->respondForbidden('You do not have permission to create reports');
         }
 
         $data = $this->request->getJSON(true) ?? $this->request->getPost();
@@ -138,7 +138,7 @@ class WorkLogController extends BaseApiController
             'id'   => $workLogId,
             'uuid' => $uuid,
             'work_log' => $workLog,
-        ], 'יומן עבודה נוצר בהצלחה');
+        ], 'Work log created successfully');
     }
 
     /**
@@ -152,7 +152,7 @@ class WorkLogController extends BaseApiController
 
         $workLog = $this->workLogModel->where('uuid', $uuid)->first();
         if (!$workLog) {
-            return $this->respondError('יומן עבודה לא נמצא', 404);
+            return $this->respondError('Work log not found', 404);
         }
 
         return $this->respondSuccess($workLog);
@@ -169,7 +169,7 @@ class WorkLogController extends BaseApiController
 
         $workLog = $this->workLogModel->where('uuid', $uuid)->first();
         if (!$workLog) {
-            return $this->respondError('יומן עבודה לא נמצא', 404);
+            return $this->respondError('Work log not found', 404);
         }
 
         $workers = $this->workerModel
@@ -198,12 +198,12 @@ class WorkLogController extends BaseApiController
         $userData = $this->checkToken();
         if (!$userData) return $this->respondUnauthorized();
         if (!$this->userHasPermission($userData, Permissions::EDIT_REPORTS)) {
-            return $this->respondForbidden('אין לך הרשאה לערוך דוחות');
+            return $this->respondForbidden('You do not have permission to edit reports');
         }
 
         $workLog = $this->workLogModel->where('uuid', $uuid)->first();
         if (!$workLog) {
-            return $this->respondError('יומן עבודה לא נמצא', 404);
+            return $this->respondError('Work log not found', 404);
         }
 
         $data = $this->request->getJSON(true) ?? $this->request->getPost();
@@ -270,7 +270,7 @@ class WorkLogController extends BaseApiController
         }
 
         $updated = $this->workLogModel->find($workLog['id']);
-        return $this->respondSuccess($updated, 'יומן עבודה עודכן בהצלחה');
+        return $this->respondSuccess($updated, 'Work log updated successfully');
     }
 
     /**
@@ -282,16 +282,16 @@ class WorkLogController extends BaseApiController
         $userData = $this->checkToken();
         if (!$userData) return $this->respondUnauthorized();
         if (!$this->userHasPermission($userData, Permissions::DELETE_REPORTS)) {
-            return $this->respondForbidden('אין לך הרשאה למחוק דוחות');
+            return $this->respondForbidden('You do not have permission to delete reports');
         }
 
         $workLog = $this->workLogModel->where('uuid', $uuid)->first();
         if (!$workLog) {
-            return $this->respondError('יומן עבודה לא נמצא', 404);
+            return $this->respondError('Work log not found', 404);
         }
 
         $this->workLogModel->delete($workLog['id']);
-        return $this->respondSuccess(null, 'יומן עבודה נמחק בהצלחה');
+        return $this->respondSuccess(null, 'Work log deleted successfully');
     }
 
     /**
@@ -305,21 +305,21 @@ class WorkLogController extends BaseApiController
 
         $workLog = $this->workLogModel->where('uuid', $uuid)->first();
         if (!$workLog) {
-            return $this->respondError('יומן עבודה לא נמצא', 404);
+            return $this->respondError('Work log not found', 404);
         }
 
         $file = $this->request->getFile('image');
         if (!$file || !$file->isValid()) {
-            return $this->respondError('לא נבחר קובץ תמונה');
+            return $this->respondError('No image file was selected');
         }
 
         if ($file->getSize() > 5 * 1024 * 1024) {
-            return $this->respondError('גודל הקובץ מוגבל ל-5MB');
+            return $this->respondError('File size is limited to 5MB');
         }
 
         $allowedTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
         if (!in_array($file->getMimeType(), $allowedTypes)) {
-            return $this->respondError('סוג קובץ לא חוקי');
+            return $this->respondError('Invalid file type');
         }
 
         $usersModel = new UsersModel();
@@ -339,7 +339,7 @@ class WorkLogController extends BaseApiController
 
         return $this->respondSuccess([
             'image_path' => $imagePath,
-        ], 'תמונה הועלתה בהצלחה');
+        ], 'Image uploaded successfully');
     }
 
     /**
@@ -353,7 +353,7 @@ class WorkLogController extends BaseApiController
 
         $workLog = $this->workLogModel->where('uuid', $uuid)->first();
         if (!$workLog) {
-            return $this->respondError('יומן עבודה לא נמצא', 404);
+            return $this->respondError('Work log not found', 404);
         }
 
         $userId = $userData->user_id;
@@ -366,19 +366,19 @@ class WorkLogController extends BaseApiController
             $quotaCheck = $this->pdfQuotaService->canOrganizationGeneratePdf($organizationId, $userId);
 
             if (!$quotaCheck['allowed']) {
-                $errorMessage = 'חריגה ממכסת הפקת PDF חודשית';
+                $errorMessage = 'Monthly PDF generation quota exceeded';
                 $errorCode = 'quota_exceeded';
 
                 if (
                     strpos($quotaCheck['reason'], 'no active subscription') !== false ||
                     strpos($quotaCheck['reason'], 'No active subscription') !== false
                 ) {
-                    $errorMessage = 'אין מנוי פעיל. יש לרכוש מנוי כדי להפיק דוחות PDF';
+                    $errorMessage = 'No active subscription. A subscription is required to generate PDF reports';
                     $errorCode = 'no_active_subscription';
                 } elseif (strpos($quotaCheck['reason'], 'exceeded') !== false) {
                     $used = $quotaCheck['used'] ?? 0;
                     $limit = $quotaCheck['limit'] ?? 0;
-                    $errorMessage = "מכסת הפקת המסמכים החודשית נגמרה. השתמשת ב-{$used} מתוך {$limit} דוחות";
+                    $errorMessage = "You have used up your monthly document quota. You have used {$used} of {$limit} reports";
                 }
 
                 return $this->respond([
@@ -474,7 +474,7 @@ class WorkLogController extends BaseApiController
         $pdfContent = $this->generatePdfFromHtml($html, $reportData);
 
         if (!$pdfContent) {
-            return $this->respondError('שגיאה ביצירת PDF', 500);
+            return $this->respondError('Failed to generate the PDF', 500);
         }
 
         // שמירת PDF
@@ -551,7 +551,7 @@ class WorkLogController extends BaseApiController
             'file_size' => strlen($pdfContent),
             'quota'     => $quotaInfo,
             'pdf_usage' => $pdfUsageData,
-        ], 'PDF יומן עבודה נוצר בהצלחה');
+        ], 'Work log PDF generated successfully');
     }
 
     /**
@@ -562,7 +562,7 @@ class WorkLogController extends BaseApiController
     {
         $workLog = $this->workLogModel->where('uuid', $uuid)->first();
         if (!$workLog) {
-            return $this->respond(['status' => false, 'message' => 'לא נמצא'], 404);
+            return $this->respond(['status' => false, 'message' => 'Not found'], 404);
         }
 
         $organizationId = $workLog['organization_id'] ?? 'default';
@@ -570,12 +570,12 @@ class WorkLogController extends BaseApiController
         $pdfDir = FCPATH . 'uploads/pdfs-worklog/' . $organizationId . '/' . $userId . '/' . $uuid;
 
         if (!is_dir($pdfDir)) {
-            return $this->respond(['status' => false, 'message' => 'PDF לא נמצא'], 404);
+            return $this->respond(['status' => false, 'message' => 'PDF not found'], 404);
         }
 
         $files = glob($pdfDir . '/*.pdf');
         if (empty($files)) {
-            return $this->respond(['status' => false, 'message' => 'PDF לא נמצא'], 404);
+            return $this->respond(['status' => false, 'message' => 'PDF not found'], 404);
         }
 
         // הקובץ האחרון (החדש ביותר)
@@ -597,12 +597,12 @@ class WorkLogController extends BaseApiController
         $userData = $this->checkToken();
         if (!$userData) return $this->respondUnauthorized();
         if (!$this->userHasPermission($userData, Permissions::DUPLICATE_REPORTS)) {
-            return $this->respondForbidden('אין לך הרשאה לשכפל דוחות');
+            return $this->respondForbidden('You do not have permission to duplicate reports');
         }
 
         $original = $this->workLogModel->where('uuid', $uuid)->first();
         if (!$original) {
-            return $this->respondError('יומן עבודה לא נמצא', 404);
+            return $this->respondError('Work log not found', 404);
         }
 
         $db = \Config\Database::connect();
@@ -610,13 +610,13 @@ class WorkLogController extends BaseApiController
 
         try {
             $newUuid  = \Ramsey\Uuid\Uuid::uuid4()->toString();
-            $newTitle = ($original['project_name'] ?? 'יומן עבודה') . ' - עותק';
+            $newTitle = ($original['project_name'] ?? 'Work Log') . ' - Copy';
 
             $origFileName = $original['file_name'] ?? '';
             $dotPos = strrpos($origFileName, '.');
             $newFileName = $dotPos !== false
-                ? substr($origFileName, 0, $dotPos) . ' - העתק' . substr($origFileName, $dotPos)
-                : $origFileName . ' - העתק';
+                ? substr($origFileName, 0, $dotPos) . ' - Copy' . substr($origFileName, $dotPos)
+                : $origFileName . ' - Copy';
 
             $newLogData = [
                 'uuid'                => $newUuid,
@@ -700,14 +700,14 @@ class WorkLogController extends BaseApiController
             $db->transComplete();
 
             if ($db->transStatus() === false) {
-                return $this->respondError('שגיאה בשכפול יומן העבודה', 500);
+                return $this->respondError('Failed to duplicate the work log', 500);
             }
 
             return $this->respondSuccess([
                 'id'           => $newId,
                 'uuid'         => $newUuid,
                 'project_name' => $newTitle,
-            ], 'יומן עבודה שוכפל בהצלחה');
+            ], 'Work log duplicated successfully');
         } catch (\Exception $e) {
             $db->transRollback();
             return $this->respondError($e->getMessage(), 500);
@@ -720,7 +720,7 @@ class WorkLogController extends BaseApiController
     protected function sendWorkLogEmailAsync(string $email, string $userName, string $filePath, string $fileName, array $workLog): void
     {
         try {
-            $reportTitle = $workLog['project_name'] ?? 'יומן עבודה';
+            $reportTitle = $workLog['project_name'] ?? 'Work Log';
             $reportDate = !empty($workLog['log_date'])
                 ? date('d/m/Y', strtotime($workLog['log_date']))
                 : date('d/m/Y');

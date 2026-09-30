@@ -53,7 +53,7 @@ class ContactController extends BaseApiController
 
             $fromHeader = $input['name'] . ' <simple@block-eng.net>';
             $adminEmail = 'office@simpleai.co.il';
-            $subject    = 'צור קשר חדש: ' . $input['subject'];
+            $subject    = 'New contact request: ' . $input['subject'];
 
             $gmailService = new \App\Services\GmailApiService();
             if (!$gmailService->send($fromHeader, $adminEmail, $subject, $emailBody, ['Reply-To' => $input['email']])) {

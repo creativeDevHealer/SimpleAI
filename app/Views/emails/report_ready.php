@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>SimpleAI report</title>
+    <title>inspectoAI report</title>
     <style>
         * {
             margin: 0;
@@ -195,8 +195,8 @@
     <div class="email-container">
         <!-- Header -->
         <div class="email-header">
-            <img src="<?= $baseUrl ?? base_url() ?>assets/email/logo.png" alt="SimpleAI Logo" style="max-width: 120px; height: auto;">
-            <h1>SimpleAI</h1>
+            <img src="<?= $baseUrl ?? base_url() ?>assets/email/logo.png" alt="inspectoAI Logo" style="max-width: 120px; height: auto;">
+            <h1>inspectoAI</h1>
             <p>A smart system for managing reports</p>
         </div>
 
@@ -234,7 +234,7 @@
         <!-- Footer -->
         <div class="email-footer">
             <div class="footer-signature">Best regards,</div>
-            <div class="footer-company">The SimpleAI team</div>
+            <div class="footer-company">The inspectoAI team</div>
 
             <div class="footer-text">
                 We'd love to hear your feedback and help with any question

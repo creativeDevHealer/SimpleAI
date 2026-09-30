@@ -75,13 +75,13 @@ class UsersController extends BaseApiController
                     $user['subscription_status'] = $subscription['status'];
                     $user['payment_failed'] = $subscription['status'] === 'payment_failed';
                 } else {
-                    $user['subscription_name'] = 'ללא מנוי';
+                    $user['subscription_name'] = 'No subscription';
                     $user['subscription_status'] = null;
                     $user['payment_failed'] = false;
                 }
             } else {
                 $user['organization_owner_id'] = null;
-                $user['subscription_name'] = 'ללא מנוי';
+                $user['subscription_name'] = 'No subscription';
                 $user['subscription_status'] = null;
                 $user['payment_failed'] = false;
             }
@@ -103,7 +103,7 @@ class UsersController extends BaseApiController
             ->find($id);
 
         if (!$user) {
-            return $this->respondError('משתמש לא נמצא', 404);
+            return $this->respondError('User not found', 404);
         }
 
         $user['name'] = trim(($user['first_name'] ?? '') . ' ' . ($user['last_name'] ?? ''));
@@ -123,17 +123,17 @@ class UsersController extends BaseApiController
         $data = $this->request->getJSON(true) ?? $this->request->getPost();
 
         if (empty($data['email'])) {
-            return $this->respondError('כתובת אימייל היא שדה חובה', 400);
+            return $this->respondError('Email address is required', 400);
         }
 
         if (empty($data['password'])) {
-            return $this->respondError('סיסמה היא שדה חובה', 400);
+            return $this->respondError('Password is required', 400);
         }
 
         // בדיקת כפילות אימייל
         $existing = $this->usersModel->where('email', $data['email'])->first();
         if ($existing) {
-            return $this->respondError('כתובת אימייל כבר קיימת במערכת', 409);
+            return $this->respondError('That email address already exists', 409);
         }
 
         try {
@@ -158,10 +158,10 @@ class UsersController extends BaseApiController
 
             $newUser['name'] = trim(($newUser['first_name'] ?? '') . ' ' . ($newUser['last_name'] ?? ''));
 
-            return $this->respondSuccess($newUser, 'משתמש נוצר בהצלחה', 201);
+            return $this->respondSuccess($newUser, 'User created successfully', 201);
         } catch (\Exception $e) {
             log_message('error', 'Failed to create user: ' . $e->getMessage());
-            return $this->respondError('שגיאה ביצירת המשתמש', 500);
+            return $this->respondError('Failed to create the user', 500);
         }
     }
 
@@ -175,7 +175,7 @@ class UsersController extends BaseApiController
 
         $user = $this->usersModel->find($id);
         if (!$user) {
-            return $this->respondError('משתמש לא נמצא', 404);
+            return $this->respondError('User not found', 404);
         }
 
         $data = $this->request->getJSON(true) ?? $this->request->getPost();
@@ -214,7 +214,7 @@ class UsersController extends BaseApiController
         }
 
         if (empty($updateData)) {
-            return $this->respondError('אין נתונים לעדכון', 400);
+            return $this->respondError('No data to update', 400);
         }
 
         try {
@@ -225,10 +225,10 @@ class UsersController extends BaseApiController
 
             $updatedUser['name'] = trim(($updatedUser['first_name'] ?? '') . ' ' . ($updatedUser['last_name'] ?? ''));
 
-            return $this->respondSuccess($updatedUser, 'משתמש עודכן בהצלחה');
+            return $this->respondSuccess($updatedUser, 'User updated successfully');
         } catch (\Exception $e) {
             log_message('error', 'Failed to update user: ' . $e->getMessage());
-            return $this->respondError('שגיאה בעדכון המשתמש', 500);
+            return $this->respondError('Failed to update the user', 500);
         }
     }
 
@@ -242,32 +242,32 @@ class UsersController extends BaseApiController
 
         $user = $this->usersModel->withDeleted()->find($id);
         if (!$user) {
-            return $this->respondError('משתמש לא נמצא', 404);
+            return $this->respondError('User not found', 404);
         }
 
         // Don't allow deleting admins
         if ($user['role'] === 'admin') {
-            return $this->respondError('לא ניתן למחוק משתמשי אדמין', 403);
+            return $this->respondError('Admin users cannot be deleted', 403);
         }
 
         // Don't allow deleting yourself
         $currentUser = $result;
         if ($currentUser->user_id == $id) {
-            return $this->respondError('לא ניתן למחוק את עצמך', 400);
+            return $this->respondError('You cannot delete yourself', 400);
         }
 
         $data = $this->request->getJSON(true) ?? $this->request->getPost();
         $mode = $data['mode'] ?? 'soft';
         $replacementOwnerId = !empty($data['replacement_owner_id']) ? (int) $data['replacement_owner_id'] : null;
         if (!in_array($mode, ['soft', 'hard'], true)) {
-            return $this->respondError('סוג המחיקה אינו תקין', 400);
+            return $this->respondError('Invalid deletion type', 400);
         }
 
         if ($mode === 'hard') {
             $adminPassword = $data['admin_password'] ?? '';
             $adminUser = $this->usersModel->find($currentUser->user_id);
             if (!$adminUser || !$adminPassword || !password_verify($adminPassword, $adminUser['password'])) {
-                return $this->respondError('סיסמת האדמין שגויה', 403);
+                return $this->respondError('The admin password is incorrect', 403);
             }
         }
 
@@ -283,14 +283,14 @@ class UsersController extends BaseApiController
             ));
 
             $message = $mode === 'hard'
-                ? 'המשתמש וכל המידע המשויך אליו נמחקו לצמיתות'
-                : 'המשתמש נמחק במחיקה רכה';
+                ? 'The user and all associated data were permanently deleted'
+                : 'The user was soft deleted';
             return $this->respondSuccess(null, $message);
         } catch (\InvalidArgumentException $e) {
-            return $this->respondError('יש לבחור בעלים חלופי תקין לארגון', 400);
+            return $this->respondError('Please select a valid replacement owner for the organization', 400);
         } catch (\Throwable $e) {
             log_message('error', 'Failed to delete user and related data: ' . $e->getMessage());
-            return $this->respondError('שגיאה במחיקת המשתמש', 500);
+            return $this->respondError('Failed to delete the user', 500);
         }
     }
 
@@ -323,30 +323,30 @@ class UsersController extends BaseApiController
         // Require admin password for security
         $data = $this->request->getJSON(true) ?? $this->request->getPost();
         if (empty($data['admin_password'])) {
-            return $this->respondError('נדרשת סיסמת אדמין', 400);
+            return $this->respondError('An admin password is required', 400);
         }
 
         // Verify admin password against database
         $adminUser = $this->usersModel->find($adminData->user_id);
         if (!$adminUser || !password_verify($data['admin_password'], $adminUser['password'])) {
             log_message('warning', 'Impersonation failed: wrong admin password. Admin ID: ' . $adminData->user_id . ', Target user ID: ' . $id);
-            return $this->respondError('סיסמת אדמין שגויה', 403);
+            return $this->respondError('Incorrect admin password', 403);
         }
 
         // Find target user
         $targetUser = $this->usersModel->find($id);
         if (!$targetUser) {
-            return $this->respondError('משתמש לא נמצא', 404);
+            return $this->respondError('User not found', 404);
         }
 
         // Cannot impersonate other admins
         if ($targetUser['role'] === 'admin') {
-            return $this->respondError('לא ניתן להתחבר כמשתמש אדמין אחר', 403);
+            return $this->respondError('You cannot sign in as another admin user', 403);
         }
 
         // Cannot impersonate yourself
         if ((int)$adminData->user_id === (int)$id) {
-            return $this->respondError('לא ניתן להתחבר כעצמך', 400);
+            return $this->respondError('You cannot sign in as yourself', 400);
         }
 
         // Generate impersonation token with audit info
@@ -471,7 +471,7 @@ class UsersController extends BaseApiController
         }
 
         if (empty($updateData)) {
-            return $this->respondError('אין נתונים לעדכון', 400);
+            return $this->respondError('No data to update', 400);
         }
 
         try {
@@ -482,10 +482,10 @@ class UsersController extends BaseApiController
 
             $updatedUser['name'] = trim(($updatedUser['first_name'] ?? '') . ' ' . ($updatedUser['last_name'] ?? ''));
 
-            return $this->respondSuccess($updatedUser, 'הפרטים עודכנו בהצלחה');
+            return $this->respondSuccess($updatedUser, 'Details updated successfully');
         } catch (\Exception $e) {
             log_message('error', 'Failed to update self: ' . $e->getMessage());
-            return $this->respondError('שגיאה בעדכון הפרטים', 500);
+            return $this->respondError('Failed to update the details', 500);
         }
     }
 
@@ -501,13 +501,13 @@ class UsersController extends BaseApiController
 
         $image = $this->request->getFile('avatar');
         if (!$image || !$image->isValid()) {
-            return $this->respondError('יש להעלות תמונה', 400);
+            return $this->respondError('Please upload an image', 400);
         }
 
         // Validate image type
         $validTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
         if (!in_array($image->getMimeType(), $validTypes)) {
-            return $this->respondError('סוג קובץ לא נתמך', 400);
+            return $this->respondError('Unsupported file type', 400);
         }
 
         // Generate unique filename
@@ -521,17 +521,17 @@ class UsersController extends BaseApiController
 
         // Move uploaded file
         if (!$image->move($uploadPath, $newName)) {
-            return $this->respondError('שגיאה בהעלאת התמונה', 500);
+            return $this->respondError('Failed to upload the image', 500);
         }
 
         $avatarPath = 'uploads/avatars/' . $newName;
 
         try {
             $this->usersModel->update($user->user_id, ['avatar' => $avatarPath]);
-            return $this->respondSuccess(['avatar' => $avatarPath], 'התמונה הועלתה בהצלחה');
+            return $this->respondSuccess(['avatar' => $avatarPath], 'Image uploaded successfully');
         } catch (\Exception $e) {
             log_message('error', 'Failed to upload avatar: ' . $e->getMessage());
-            return $this->respondError('שגיאה בשמירת התמונה', 500);
+            return $this->respondError('Failed to save the image', 500);
         }
     }
 }

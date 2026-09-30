@@ -57,7 +57,7 @@ $align  = $dir === 'rtl' ? 'right' : 'left';
             <p style="margin:24px 0 0;"><?= esc($labels['email_thanks'] ?? 'Thank you,') ?><br><strong><?= esc($contractorName ?? '') ?></strong></p>
         </div>
 
-        <div style="background:#f8f9fa;padding:14px;text-align:center;color:#999999;font-size:12px;">SimpleAI</div>
+        <div style="background:#f8f9fa;padding:14px;text-align:center;color:#999999;font-size:12px;">inspectoAI</div>
     </div>
 </body>
 

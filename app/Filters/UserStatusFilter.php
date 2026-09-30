@@ -20,6 +20,8 @@ use App\Services\TokenService;
  */
 class UserStatusFilter implements FilterInterface
 {
+    use BrowserViewToken;
+
     /**
      * Do whatever processing this filter needs to do.
      * By default it should not return anything during
@@ -177,16 +179,6 @@ class UserStatusFilter implements FilterInterface
                 'error' => $e->getMessage()
             ])->setStatusCode(401);
         }
-    }
-
-    private function browserViewToken(RequestInterface $request, string $path): ?string
-    {
-        $isFolderFileView = strtoupper($request->getMethod()) === 'GET'
-            && preg_match('#(?:^|/)api/folder-files/[0-9a-f-]{36}$#i', trim($path, '/')) === 1;
-        if (!$isFolderFileView || !method_exists($request, 'getGet')) return null;
-
-        $token = trim((string) $request->getGet('token'));
-        return $token !== '' ? $token : null;
     }
 
     /**

@@ -21,7 +21,7 @@ class DatabaseService {
     this.sqlite = null;
     this.db = null;
     this.dbName = "simpleai_db";
-    this.dbVersion = 32; // v32: selectable folder icons
+    this.dbVersion = 34; // v34: capture location on issue images
     this.isInitialized = false;
     this.platform = Capacitor.getPlatform();
     this._initPromise = null; // Lock to prevent race conditions
@@ -361,6 +361,7 @@ class DatabaseService {
         title TEXT NOT NULL,
         file_name TEXT NOT NULL,
         client_name TEXT,
+        claim_number TEXT,
         phone TEXT,
         purpose TEXT,
         address TEXT,
@@ -374,6 +375,7 @@ class DatabaseService {
         structure_image TEXT,
         documents_reviewed TEXT,
         notes TEXT,
+        conclusions TEXT,
         client_signature TEXT,
         status TEXT DEFAULT 'draft',
         has_current_user_pdf INTEGER DEFAULT 0,
@@ -682,6 +684,9 @@ class DatabaseService {
         description TEXT,
         is_edited INTEGER DEFAULT 0,
         original_path TEXT,
+        captured_lat REAL,
+        captured_lng REAL,
+        captured_at TEXT,
         display_order INTEGER DEFAULT 0,
         synced INTEGER DEFAULT 0,
         created_at TEXT NOT NULL,
@@ -2305,6 +2310,55 @@ class DatabaseService {
         console.log("[Migration v32] ✅ Completed successfully");
       } catch (error) {
         console.error("[Migration v32] ❌ Error:", error);
+        throw error;
+      }
+    }
+
+    if (fromVersion < 33) {
+      console.log(
+        "[Migration v33] Adding claim number and conclusions to reports...",
+      );
+      try {
+        const tableInfo = await this.db.query("PRAGMA table_info(reports)");
+        const columns = (tableInfo.values || []).map(
+          (column) => column.name ?? column[1],
+        );
+        for (const column of ["claim_number", "conclusions"]) {
+          if (!columns.includes(column)) {
+            await this.db.execute(
+              `ALTER TABLE reports ADD COLUMN ${column} TEXT`,
+            );
+          }
+        }
+        console.log("[Migration v33] ✅ Completed successfully");
+      } catch (error) {
+        console.error("[Migration v33] ❌ Error:", error);
+        throw error;
+      }
+    }
+
+    if (fromVersion < 34) {
+      console.log("[Migration v34] Adding capture location to issue images...");
+      try {
+        const tableInfo = await this.db.query("PRAGMA table_info(issue_images)");
+        const columns = (tableInfo.values || []).map(
+          (column) => column.name ?? column[1],
+        );
+        const newColumns = [
+          { name: "captured_lat", def: "REAL" },
+          { name: "captured_lng", def: "REAL" },
+          { name: "captured_at", def: "TEXT" },
+        ];
+        for (const column of newColumns) {
+          if (!columns.includes(column.name)) {
+            await this.db.execute(
+              `ALTER TABLE issue_images ADD COLUMN ${column.name} ${column.def}`,
+            );
+          }
+        }
+        console.log("[Migration v34] ✅ Completed successfully");
+      } catch (error) {
+        console.error("[Migration v34] ❌ Error:", error);
         throw error;
       }
     }

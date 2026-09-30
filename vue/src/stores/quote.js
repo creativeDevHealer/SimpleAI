@@ -1,5 +1,5 @@
 import { defineStore } from "pinia";
-import { QuoteApi } from "@/services/QuoteService";
+import { QuoteApi, withAuthToken } from "@/services/QuoteService";
 import { useAuthStore } from "@/stores/auth";
 import * as calc from "@/utils/quoteCalc";
 
@@ -602,7 +602,10 @@ export const useQuoteStore = defineStore("quote", {
     async pdf(mode = "quote") {
       await this.saveAll();
       const res = await QuoteApi.pdf(this.uuid, mode);
-      return res?.status ? { ok: true, url: res.data.file_url } : { ok: false, code: res?.error_code, message: res?.message };
+      if (!res?.status) return { ok: false, code: res?.error_code, message: res?.message };
+      // The PDF is stored privately and opened through the authenticated
+      // viewer, so the link needs this user's token.
+      return { ok: true, url: await withAuthToken(res.data.file_url), folderUuid: res.data.folder_uuid || null };
     },
 
     // ── Photos and plans (chapter 4) ──────────────────────────────────────

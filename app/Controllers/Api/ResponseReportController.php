@@ -74,7 +74,7 @@ class ResponseReportController extends BaseApiController
         $user = $this->checkToken();
         if (!$user) return $this->respondUnauthorized();
         if (!$this->userHasPermission($user, Permissions::CREATE_REPORTS)) {
-            return $this->respondForbidden('אין לך הרשאה ליצור דוחות');
+            return $this->respondForbidden('You do not have permission to create reports');
         }
 
         $title = trim($this->request->getPost('title') ?? '');
@@ -83,11 +83,11 @@ class ResponseReportController extends BaseApiController
         log_message('debug', '[ResponseReport::create] title={0}, mode={1}, user_id={2}', [$title, $mode, $user->user_id ?? 'null']);
 
         if ($title === '') {
-            return $this->respondError('כותרת הדוח היא שדה חובה', 400);
+            return $this->respondError('Report title is required', 400);
         }
 
         if (!in_array($mode, ['ai', 'manual'])) {
-            return $this->respondError('מצב לא תקין', 400);
+            return $this->respondError('Invalid mode', 400);
         }
 
         // Accept client-provided UUID (offline-first) or generate server-side
@@ -100,7 +100,7 @@ class ResponseReportController extends BaseApiController
                     'report_id' => $existing['id'],
                     'uuid'      => $existing['uuid'],
                     'pdf_path'  => $existing['original_pdf_path'],
-                ], 'דוח תגובה כבר קיים');
+                ], 'A response report already exists');
             }
             $uuid = $clientUuid;
         } else {
@@ -116,10 +116,10 @@ class ResponseReportController extends BaseApiController
 
         if ($file && $file->isValid()) {
             if ($file->getMimeType() !== 'application/pdf') {
-                return $this->respondError('יש להעלות קובץ PDF בלבד (מתקבל: ' . $file->getMimeType() . ')', 400);
+                return $this->respondError('Please upload a PDF file only (received: ' . $file->getMimeType() . ')', 400);
             }
             if ($file->getSize() > 64 * 1024 * 1024) {
-                return $this->respondError('גודל הקובץ מוגבל ל-50MB', 400);
+                return $this->respondError('File size is limited to 50MB', 400);
             }
 
             $uploadDir = FCPATH . 'uploads/response-reports/' . $uuid;
@@ -178,7 +178,7 @@ class ResponseReportController extends BaseApiController
         if (!$reportId) {
             $errors = $this->reportModel->errors();
             log_message('error', '[ResponseReport::create] DB errors: {0}', [json_encode($errors)]);
-            return $this->respondError('שגיאה ביצירת דוח התגובה - ' . json_encode($errors), 500);
+            return $this->respondError('Failed to create the response report - ' . json_encode($errors), 500);
         }
 
         log_message('debug', '[ResponseReport::create] success, report_id={0}, uuid={1}', [$reportId, $uuid]);
@@ -186,7 +186,7 @@ class ResponseReportController extends BaseApiController
             'report_id' => $reportId,
             'uuid'      => $uuid,
             'pdf_path'  => $pdfPath,
-        ], 'דוח תגובה נוצר בהצלחה');
+        ], 'Response report created successfully');
     }
 
     /**
@@ -200,7 +200,7 @@ class ResponseReportController extends BaseApiController
 
         $report = $this->reportModel->getByUuid($uuid);
         if (!$report || (int)$report['user_id'] !== (int)$user->user_id) {
-            return $this->respondError('דוח תגובה לא נמצא', 404);
+            return $this->respondError('Response report not found', 404);
         }
 
         // Fetch claims with related data
@@ -238,12 +238,12 @@ class ResponseReportController extends BaseApiController
         $user = $this->checkToken();
         if (!$user) return $this->respondUnauthorized();
         if (!$this->userHasPermission($user, Permissions::EDIT_REPORTS)) {
-            return $this->respondForbidden('אין לך הרשאה לערוך דוחות');
+            return $this->respondForbidden('You do not have permission to edit reports');
         }
 
         $report = $this->reportModel->getByUuid($uuid);
         if (!$report || (int)$report['user_id'] !== (int)$user->user_id) {
-            return $this->respondError('דוח תגובה לא נמצא', 404);
+            return $this->respondError('Response report not found', 404);
         }
 
         $data = $this->request->getJSON(true);
@@ -283,7 +283,7 @@ class ResponseReportController extends BaseApiController
             $this->reportModel->update($report['id'], $updateData);
         }
 
-        return $this->respondSuccess(null, 'דוח תגובה עודכן בהצלחה');
+        return $this->respondSuccess(null, 'Response report updated successfully');
     }
 
     /**
@@ -297,7 +297,7 @@ class ResponseReportController extends BaseApiController
 
         $report = $this->reportModel->getByUuid($uuid);
         if (!$report || (int)$report['user_id'] !== (int)$user->user_id) {
-            return $this->respondError('דוח תגובה לא נמצא', 404);
+            return $this->respondError('Response report not found', 404);
         }
 
         $file = $this->request->getFile('pdf_file');
@@ -306,15 +306,15 @@ class ResponseReportController extends BaseApiController
         }
 
         if (!$file || !$file->isValid()) {
-            return $this->respondError('יש להעלות קובץ PDF', 400);
+            return $this->respondError('Please upload a PDF file', 400);
         }
 
         if ($file->getMimeType() !== 'application/pdf') {
-            return $this->respondError('יש להעלות קובץ PDF בלבד', 400);
+            return $this->respondError('Please upload a PDF file only', 400);
         }
 
         if ($file->getSize() > 64 * 1024 * 1024) {
-            return $this->respondError('גודל הקובץ מוגבל ל-50MB', 400);
+            return $this->respondError('File size is limited to 50MB', 400);
         }
 
         $uploadDir = FCPATH . 'uploads/response-reports/' . $uuid;
@@ -329,7 +329,7 @@ class ResponseReportController extends BaseApiController
 
         return $this->respondSuccess([
             'pdf_path' => $pdfPath,
-        ], 'קובץ PDF הועלה בהצלחה');
+        ], 'PDF file uploaded successfully');
     }
 
     /**
@@ -341,17 +341,17 @@ class ResponseReportController extends BaseApiController
         $user = $this->checkToken();
         if (!$user) return $this->respondUnauthorized();
         if (!$this->userHasPermission($user, Permissions::DELETE_REPORTS)) {
-            return $this->respondForbidden('אין לך הרשאה למחוק דוחות');
+            return $this->respondForbidden('You do not have permission to delete reports');
         }
 
         $report = $this->reportModel->getByUuid($uuid);
         if (!$report || (int)$report['user_id'] !== (int)$user->user_id) {
-            return $this->respondError('דוח תגובה לא נמצא', 404);
+            return $this->respondError('Response report not found', 404);
         }
 
         $this->reportModel->delete($report['id']);
 
-        return $this->respondSuccess(null, 'דוח תגובה נמחק בהצלחה');
+        return $this->respondSuccess(null, 'Response report deleted successfully');
     }
 
     /**
@@ -365,12 +365,12 @@ class ResponseReportController extends BaseApiController
 
         $report = $this->reportModel->getByUuid($uuid);
         if (!$report || (int)$report['user_id'] !== (int)$user->user_id) {
-            return $this->respondError('דוח תגובה לא נמצא', 404);
+            return $this->respondError('Response report not found', 404);
         }
 
         $pdfFullPath = FCPATH . $report['original_pdf_path'];
         if (!file_exists($pdfFullPath)) {
-            return $this->respondError('קובץ PDF לא נמצא', 404);
+            return $this->respondError('PDF file not found', 404);
         }
 
         // Check if pages already exist
@@ -385,7 +385,7 @@ class ResponseReportController extends BaseApiController
             return $this->respondSuccess([
                 'pageImages' => $pageImages,
                 'totalPages' => count($pageImages),
-            ], 'עמודים כבר קיימים');
+            ], 'The pages already exist');
         }
 
         try {
@@ -394,10 +394,10 @@ class ResponseReportController extends BaseApiController
             return $this->respondSuccess([
                 'pageImages' => $pageImages,
                 'totalPages' => count($pageImages),
-            ], 'PDF הומר לתמונות בהצלחה');
+            ], 'The PDF was converted to images successfully');
         } catch (\Exception $e) {
             log_message('error', 'PDF to images error: ' . $e->getMessage());
-            return $this->respondError('שגיאה בהמרת PDF לתמונות', 500);
+            return $this->respondError('Failed to convert the PDF to images', 500);
         }
     }
 
@@ -412,19 +412,19 @@ class ResponseReportController extends BaseApiController
 
         $report = $this->reportModel->getByUuid($uuid);
         if (!$report || (int)$report['user_id'] !== (int)$user->user_id) {
-            return $this->respondError('דוח תגובה לא נמצא', 404);
+            return $this->respondError('Response report not found', 404);
         }
 
         $apiKey = $this->getSetting('api_key', '');
         if ($apiKey === '') {
-            return $this->respondError('הגדרות AI חסרות במערכת', 500);
+            return $this->respondError('The AI settings are missing', 500);
         }
 
         try {
             // Convert PDF to images first (if not already done)
             $pdfFullPath = FCPATH . $report['original_pdf_path'];
             if (!file_exists($pdfFullPath)) {
-                return $this->respondError('קובץ PDF לא נמצא', 404);
+                return $this->respondError('PDF file not found', 404);
             }
 
             $pagesDir = FCPATH . 'uploads/response-reports/' . $uuid . '/pages';
@@ -441,7 +441,7 @@ class ResponseReportController extends BaseApiController
             }
 
             if (empty($pageFiles)) {
-                return $this->respondError('לא נמצאו עמודים ב-PDF', 400);
+                return $this->respondError('No pages were found in the PDF', 400);
             }
 
             // Extract claims via GPT Vision
@@ -489,16 +489,16 @@ class ResponseReportController extends BaseApiController
                 'claims'         => $savedClaims,
                 'totalClaims'    => count($savedClaims),
                 'ai_extracted_at' => $extractedAt,
-            ], 'הטענות חולצו בהצלחה');
+            ], 'The claims were extracted successfully');
         } catch (\Exception $e) {
             log_message('error', 'AI claim extraction error: ' . $e->getCode() . ' - ' . $e->getMessage());
             log_message('error', 'Stack trace: ' . $e->getTraceAsString());
 
-            $errorMsg = 'שגיאה בחילוץ טענות מה-PDF';
+            $errorMsg = 'Failed to extract the claims from the PDF';
             if (strpos($e->getMessage(), 'HTTP 400') !== false || strpos($e->getMessage(), 'HTTP 401') !== false) {
-                $errorMsg = 'שגיאה באימות מול OpenAI - נא לבדוק את מפתח ה-API';
+                $errorMsg = 'Authentication with OpenAI failed - please check the API key';
             } elseif (strpos($e->getMessage(), 'timeout') !== false) {
-                $errorMsg = 'הבקשה ארכה יותר מדי - נסה קובץ קטן יותר';
+                $errorMsg = 'The request took too long - please try a smaller file';
             }
 
             return $this->respondError($errorMsg, 500);
@@ -516,14 +516,14 @@ class ResponseReportController extends BaseApiController
 
         $report = $this->reportModel->getByUuid($reportUuid);
         if (!$report || (int)$report['user_id'] !== (int)$user->user_id) {
-            return $this->respondError('דוח תגובה לא נמצא', 404);
+            return $this->respondError('Response report not found', 404);
         }
 
         $type = $this->request->getPost('type') ?? 'text';
         $contentText = trim($this->request->getPost('content_text') ?? '');
 
         if (!in_array($type, ['text', 'image'])) {
-            return $this->respondError('סוג טענה לא תקין', 400);
+            return $this->respondError('Invalid claim type', 400);
         }
 
         $claimUuid = Uuid::uuid4()->toString();
@@ -549,11 +549,11 @@ class ResponseReportController extends BaseApiController
             }
 
             if (!$contentImagePath) {
-                return $this->respondError('יש להעלות תמונה לטענה מסוג תמונה', 400);
+                return $this->respondError('An image must be uploaded for an image-type claim', 400);
             }
         } else {
             if ($contentText === '') {
-                return $this->respondError('חסר טקסט הטענה', 400);
+                return $this->respondError('The claim text is missing', 400);
             }
         }
 
@@ -588,7 +588,7 @@ class ResponseReportController extends BaseApiController
             'content_image_path' => $contentImagePath,
             'display_order'      => $nextOrder,
             'status'             => 'pending',
-        ], 'טענה נוספה בהצלחה');
+        ], 'Claim added successfully');
     }
 
     /**
@@ -602,13 +602,13 @@ class ResponseReportController extends BaseApiController
 
         $claim = $this->claimModel->getByUuid($claimUuid);
         if (!$claim) {
-            return $this->respondError('טענה לא נמצאה', 404);
+            return $this->respondError('Claim not found', 404);
         }
 
         // Verify ownership
         $report = $this->reportModel->find($claim['response_report_id']);
         if (!$report || (int)$report['user_id'] !== (int)$user->user_id) {
-            return $this->respondError('אין הרשאה', 403);
+            return $this->respondError('You do not have permission to perform this action', 403);
         }
 
         $data = $this->request->getJSON(true);
@@ -691,7 +691,7 @@ class ResponseReportController extends BaseApiController
         // Return updated claim
         $updatedClaim = $this->claimModel->getFullClaim((int)$claim['id']);
 
-        return $this->respondSuccess($updatedClaim, 'טענה עודכנה בהצלחה');
+        return $this->respondSuccess($updatedClaim, 'Claim updated successfully');
     }
 
     /**
@@ -705,12 +705,12 @@ class ResponseReportController extends BaseApiController
 
         $claim = $this->claimModel->getByUuid($claimUuid);
         if (!$claim) {
-            return $this->respondError('טענה לא נמצאה', 404);
+            return $this->respondError('Claim not found', 404);
         }
 
         $report = $this->reportModel->find($claim['response_report_id']);
         if (!$report || (int)$report['user_id'] !== (int)$user->user_id) {
-            return $this->respondError('אין הרשאה', 403);
+            return $this->respondError('You do not have permission to perform this action', 403);
         }
 
         $this->claimModel->delete($claim['id']);
@@ -721,7 +721,7 @@ class ResponseReportController extends BaseApiController
             ->countAllResults();
         $this->reportModel->update($report['id'], ['claims_count' => $count]);
 
-        return $this->respondSuccess(null, 'טענה נמחקה בהצלחה');
+        return $this->respondSuccess(null, 'Claim deleted successfully');
     }
 
     /**
@@ -735,14 +735,14 @@ class ResponseReportController extends BaseApiController
 
         $report = $this->reportModel->getByUuid($reportUuid);
         if (!$report || (int)$report['user_id'] !== (int)$user->user_id) {
-            return $this->respondError('דוח תגובה לא נמצא', 404);
+            return $this->respondError('Response report not found', 404);
         }
 
         $data = $this->request->getJSON(true);
         $orderedUuids = $data['claim_uuids'] ?? [];
 
         if (empty($orderedUuids) || !is_array($orderedUuids)) {
-            return $this->respondError('רשימת סדר טענות חסרה', 400);
+            return $this->respondError('The claim order list is missing', 400);
         }
 
         foreach ($orderedUuids as $index => $claimUuid) {
@@ -754,7 +754,7 @@ class ResponseReportController extends BaseApiController
             }
         }
 
-        return $this->respondSuccess(null, 'סדר הטענות עודכן בהצלחה');
+        return $this->respondSuccess(null, 'Claim order updated successfully');
     }
 
     /**
@@ -768,19 +768,19 @@ class ResponseReportController extends BaseApiController
 
         $image = $this->claimImageModel->where('uuid', $imageUuid)->first();
         if (!$image) {
-            return $this->respondError('תמונה לא נמצאה', 404);
+            return $this->respondError('Image not found', 404);
         }
 
         $claim = $this->claimModel->find($image['claim_id']);
         $report = $claim ? $this->reportModel->find($claim['response_report_id']) : null;
         if (!$report || (int)$report['user_id'] !== (int)$user->user_id) {
-            return $this->respondError('אין הרשאה', 403);
+            return $this->respondError('You do not have permission to perform this action', 403);
         }
 
         // Soft delete via model (sets deleted_at)
         $this->claimImageModel->delete($image['id']);
 
-        return $this->respondSuccess(null, 'תמונה נמחקה בהצלחה');
+        return $this->respondSuccess(null, 'Image deleted successfully');
     }
 
     /**
@@ -794,23 +794,23 @@ class ResponseReportController extends BaseApiController
 
         $image = $this->claimImageModel->where('uuid', $imageUuid)->first();
         if (!$image) {
-            return $this->respondError('תמונה לא נמצאה', 404);
+            return $this->respondError('Image not found', 404);
         }
 
         $claim = $this->claimModel->find($image['claim_id']);
         $report = $claim ? $this->reportModel->find($claim['response_report_id']) : null;
         if (!$report || (int)$report['user_id'] !== (int)$user->user_id) {
-            return $this->respondError('אין הרשאה', 403);
+            return $this->respondError('You do not have permission to perform this action', 403);
         }
 
         $file = $this->request->getFile('image');
         if (!$file || !$file->isValid()) {
-            return $this->respondError('תמונה לא תקינה', 400);
+            return $this->respondError('Invalid image', 400);
         }
 
         $validTypes = ['image/jpeg', 'image/png', 'image/webp'];
         if (!in_array($file->getMimeType(), $validTypes)) {
-            return $this->respondError('סוג קובץ לא נתמך. נתמכים: JPG, PNG, WEBP', 400);
+            return $this->respondError('Unsupported file type. Supported types: JPG, PNG, WEBP', 400);
         }
 
         $uploadDir = FCPATH . 'uploads/response-reports/' . $report['uuid'] . '/claims/' . $image['claim_uuid'];
@@ -848,7 +848,7 @@ class ResponseReportController extends BaseApiController
             'image_path'    => $editedPath,
             'original_path' => $originalPath,
             'is_edited'     => 1,
-        ], 'תמונה עודכנה בהצלחה');
+        ], 'Image updated successfully');
     }
 
     /**
@@ -862,22 +862,22 @@ class ResponseReportController extends BaseApiController
 
         $claim = $this->claimModel->getByUuid($claimUuid);
         if (!$claim) {
-            return $this->respondError('טענה לא נמצאה', 404);
+            return $this->respondError('Claim not found', 404);
         }
 
         $report = $this->reportModel->find($claim['response_report_id']);
         if (!$report || (int)$report['user_id'] !== (int)$user->user_id) {
-            return $this->respondError('אין הרשאה', 403);
+            return $this->respondError('You do not have permission to perform this action', 403);
         }
 
         $file = $this->request->getFile('image');
         if (!$file || !$file->isValid()) {
-            return $this->respondError('תמונה לא תקינה', 400);
+            return $this->respondError('Invalid image', 400);
         }
 
         $validTypes = ['image/jpeg', 'image/png', 'image/webp'];
         if (!in_array($file->getMimeType(), $validTypes)) {
-            return $this->respondError('סוג קובץ לא נתמך. נתמכים: JPG, PNG, WEBP', 400);
+            return $this->respondError('Unsupported file type. Supported types: JPG, PNG, WEBP', 400);
         }
 
         $imageUuid = Uuid::uuid4()->toString();
@@ -901,7 +901,7 @@ class ResponseReportController extends BaseApiController
         return $this->respondSuccess([
             'uuid'       => $imageUuid,
             'image_path' => $imagePath,
-        ], 'תמונה הועלתה בהצלחה');
+        ], 'Image uploaded successfully');
     }
 
     // ====================================
@@ -1033,7 +1033,7 @@ class ResponseReportController extends BaseApiController
     protected function sendResponseReportEmailAsync(string $email, string $userName, string $filePath, string $fileName, array $report): void
     {
         try {
-            $reportTitle = $report['title'] ?? 'דוח תגובה חדש';
+            $reportTitle = $report['title'] ?? 'New Response Report';
             $reportDate  = !empty($report['visit_date'])
                 ? date('d/m/Y', strtotime($report['visit_date']))
                 : date('d/m/Y');
@@ -1089,7 +1089,7 @@ class ResponseReportController extends BaseApiController
         // שליפת הדוח
         $report = $this->reportModel->getByUuid($uuid);
         if (!$report || (int)$report['user_id'] !== (int)$user->user_id) {
-            return $this->respondError('דוח תגובה לא נמצא', 404);
+            return $this->respondError('Response report not found', 404);
         }
 
         // טענות עם תמונות
@@ -1118,18 +1118,18 @@ class ResponseReportController extends BaseApiController
             $quotaCheck = $this->pdfQuotaService->canOrganizationGeneratePdf($organizationId, $user->user_id);
             if (!$quotaCheck['allowed']) {
                 $errorCode    = 'quota_exceeded';
-                $errorMessage = 'חריגה ממכסת הפקת PDF חודשית';
+                $errorMessage = 'Monthly PDF generation quota exceeded';
 
                 if (
                     strpos($quotaCheck['reason'], 'no active subscription') !== false ||
                     strpos($quotaCheck['reason'], 'No active subscription') !== false
                 ) {
                     $errorCode    = 'no_active_subscription';
-                    $errorMessage = 'אין מנוי פעיל. יש לרכוש מנוי כדי להפיק דוחות PDF';
+                    $errorMessage = 'No active subscription. A subscription is required to generate PDF reports';
                 } elseif (strpos($quotaCheck['reason'], 'exceeded') !== false) {
                     $used  = $quotaCheck['used'] ?? 0;
                     $limit = $quotaCheck['limit'] ?? 0;
-                    $errorMessage = "מכסת הפקת המסמכים החודשית נגמרה. השתמשת ב-{$used} מתוך {$limit} דוחות";
+                    $errorMessage = "You have used up your monthly document quota. You have used {$used} of {$limit} reports";
                 }
 
                 return $this->response->setJSON([
@@ -1180,7 +1180,7 @@ class ResponseReportController extends BaseApiController
         $pdfContent  = $this->generatePdfFromHtml($html, $reportData);
 
         if (!$pdfContent) {
-            return $this->respondError('שגיאה ביצירת PDF', 500);
+            return $this->respondError('Failed to generate the PDF', 500);
         }
 
         // שמירה לדיסק
@@ -1243,7 +1243,7 @@ class ResponseReportController extends BaseApiController
             'file_name' => $fileName,
             'file_size' => strlen($pdfContent),
             'pdf_usage' => $pdfUsageData,
-        ], 'PDF נוצר בהצלחה');
+        ], 'PDF generated successfully');
     }
 
     /**
@@ -1283,7 +1283,7 @@ class ResponseReportController extends BaseApiController
         // שליפת הדוח
         $report = $this->reportModel->getByUuid($uuid);
         if (!$report) {
-            return $this->response->setStatusCode(404)->setBody('דוח תגובה לא נמצא');
+            return $this->response->setStatusCode(404)->setBody('Response report not found');
         }
 
         // בדיקת בעלות
@@ -1363,7 +1363,7 @@ class ResponseReportController extends BaseApiController
         // שליפת הדוח
         $report = $this->reportModel->getByUuid($uuid);
         if (!$report) {
-            return $this->response->setStatusCode(404)->setBody('דוח תגובה לא נמצא');
+            return $this->response->setStatusCode(404)->setBody('Response report not found');
         }
 
         // משתמש וארגון
@@ -1378,13 +1378,13 @@ class ResponseReportController extends BaseApiController
 
         // בדיקה אם התיקייה קיימת
         if (!is_dir($fullDir)) {
-            return $this->response->setStatusCode(404)->setBody('PDF לא נמצא - הדוח טרם הופק');
+            return $this->response->setStatusCode(404)->setBody('PDF not found - the report has not been generated yet');
         }
 
         // מציאת הקובץ האחרון בתיקייה (כל קבצי PDF)
         $files = glob($fullDir . '/*.pdf');
         if (empty($files)) {
-            return $this->response->setStatusCode(404)->setBody('PDF לא נמצא - הדוח טרם הופק');
+            return $this->response->setStatusCode(404)->setBody('PDF not found - the report has not been generated yet');
         }
 
         // מיון לפי תאריך שינוי (האחרון)

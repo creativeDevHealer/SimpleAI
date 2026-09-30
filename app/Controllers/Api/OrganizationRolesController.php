@@ -77,7 +77,7 @@ class OrganizationRolesController extends BaseApiController
         $data = $this->request->getJSON(true) ?? [];
         $name = trim($data['name'] ?? '');
         if ($name === '') {
-            return $this->respondError('יש להזין שם תפקיד', 400);
+            return $this->respondError('Please enter a role name', 400);
         }
 
         $permissions = Permissions::sanitize($data['permissions'] ?? []);
@@ -91,10 +91,10 @@ class OrganizationRolesController extends BaseApiController
         ]);
 
         if (!$id) {
-            return $this->respondError('יצירת התפקיד נכשלה', 500);
+            return $this->respondError('Failed to create the role', 500);
         }
 
-        return $this->respondSuccess(['id' => $id], 'התפקיד נוצר בהצלחה');
+        return $this->respondSuccess(['id' => $id], 'Role created successfully');
     }
 
     /**
@@ -120,25 +120,25 @@ class OrganizationRolesController extends BaseApiController
         // Include soft-deleted so a stale reference still resolves to its slug.
         $target = $this->roleModel->withDeleted()->find((int) $id);
         if (!$target) {
-            return $this->respondError('התפקיד לא נמצא', 404);
+            return $this->respondError('Role not found', 404);
         }
 
         // The owner role is immutable (owners are governed by the is_owner flag).
         if (($target['slug'] ?? '') === 'org_manager') {
-            return $this->respondError('לא ניתן לערוך את תפקיד מנהל הארגון', 403);
+            return $this->respondError('The organization manager role cannot be edited', 403);
         }
 
         // Ownership guard: an org-specific role must belong to the caller's org.
         $targetOrg = (int) ($target['organization_id'] ?? 0);
         if ($targetOrg !== 0 && $targetOrg !== $organizationId) {
-            return $this->respondError('התפקיד אינו שייך לארגון', 403);
+            return $this->respondError('The role does not belong to this organization', 403);
         }
 
         $data = $this->request->getJSON(true) ?? [];
 
         $newName = array_key_exists('name', $data) ? trim((string) ($data['name'] ?? '')) : null;
         if ($newName === '') {
-            return $this->respondError('יש להזין שם תפקיד', 400);
+            return $this->respondError('Please enter a role name', 400);
         }
         $newPermissions = array_key_exists('permissions', $data)
             ? Permissions::sanitize($data['permissions'])
@@ -150,12 +150,12 @@ class OrganizationRolesController extends BaseApiController
         if ($isSystem) {
             $forkId = $this->resolveOrgFork($organizationId, $target, $newName, $newPermissions);
             if ($forkId === null) {
-                return $this->respondError('עדכון התפקיד נכשל', 500);
+                return $this->respondError('Failed to update the role', 500);
             }
             if ($newPermissions !== null) {
                 $this->broadcastPermissionsUpdated($organizationId, $forkId);
             }
-            return $this->respondSuccess(['id' => $forkId], 'התפקיד עודכן בהצלחה');
+            return $this->respondSuccess(['id' => $forkId], 'Role updated successfully');
         }
 
         // Regular org-owned custom role — update in place.
@@ -169,7 +169,7 @@ class OrganizationRolesController extends BaseApiController
             $this->broadcastPermissionsUpdated($organizationId, (int) $id);
         }
 
-        return $this->respondSuccess(['id' => (int) $id], 'התפקיד עודכן בהצלחה');
+        return $this->respondSuccess(['id' => (int) $id], 'Role updated successfully');
     }
 
     /**
@@ -308,8 +308,8 @@ class OrganizationRolesController extends BaseApiController
         if ($planError = $this->checkOrganizationFeature($user)) return $planError;
 
         $role = $this->ownedRole((int) $id, (int) $user->organization_id);
-        if ($role === 'not_found') return $this->respondError('התפקיד לא נמצא', 404);
-        if ($role === 'system')    return $this->respondError('לא ניתן למחוק תפקיד מערכת', 403);
+        if ($role === 'not_found') return $this->respondError('Role not found', 404);
+        if ($role === 'system')    return $this->respondError('A system role cannot be deleted', 403);
 
         // Block deletion while the role is still assigned to members.
         $assigned = $this->usersModel
@@ -317,12 +317,12 @@ class OrganizationRolesController extends BaseApiController
             ->where('deleted_at', null)
             ->countAllResults();
         if ($assigned > 0) {
-            return $this->respondError('לא ניתן למחוק תפקיד המשויך לעובדים', 409);
+            return $this->respondError('A role that is assigned to employees cannot be deleted', 409);
         }
 
         $this->roleModel->delete((int) $id);
 
-        return $this->respondSuccess(null, 'התפקיד נמחק בהצלחה');
+        return $this->respondSuccess(null, 'Role deleted successfully');
     }
 
     /**

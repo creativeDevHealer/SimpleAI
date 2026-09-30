@@ -62,7 +62,7 @@ class SupervisionController extends BaseApiController
         $userData = $this->checkToken();
         if (!$userData) return $this->respondUnauthorized();
         if (!$this->userHasPermission($userData, Permissions::CREATE_REPORTS)) {
-            return $this->respondForbidden('אין לך הרשאה ליצור דוחות');
+            return $this->respondForbidden('You do not have permission to create reports');
         }
 
         $data = $this->request->getJSON(true) ?? $this->request->getPost();
@@ -116,7 +116,7 @@ class SupervisionController extends BaseApiController
             'id'     => $reportId,
             'uuid'   => $uuid,
             'report' => $report,
-        ], 'דוח פיקוח נוצר בהצלחה');
+        ], 'Supervision report created successfully');
     }
 
     /**
@@ -129,7 +129,7 @@ class SupervisionController extends BaseApiController
 
         $report = $this->reportModel->where('uuid', $uuid)->first();
         if (!$report) {
-            return $this->respondError('דוח פיקוח לא נמצא', 404);
+            return $this->respondError('Supervision report not found', 404);
         }
 
         return $this->respondSuccess($report);
@@ -145,7 +145,7 @@ class SupervisionController extends BaseApiController
 
         $report = $this->reportModel->where('uuid', $uuid)->first();
         if (!$report) {
-            return $this->respondError('דוח פיקוח לא נמצא', 404);
+            return $this->respondError('Supervision report not found', 404);
         }
 
         $notes = $this->noteModel
@@ -168,12 +168,12 @@ class SupervisionController extends BaseApiController
         $userData = $this->checkToken();
         if (!$userData) return $this->respondUnauthorized();
         if (!$this->userHasPermission($userData, Permissions::EDIT_REPORTS)) {
-            return $this->respondForbidden('אין לך הרשאה לערוך דוחות');
+            return $this->respondForbidden('You do not have permission to edit reports');
         }
 
         $report = $this->reportModel->where('uuid', $uuid)->first();
         if (!$report) {
-            return $this->respondError('דוח פיקוח לא נמצא', 404);
+            return $this->respondError('Supervision report not found', 404);
         }
 
         $data = $this->request->getJSON(true) ?? $this->request->getPost();
@@ -222,7 +222,7 @@ class SupervisionController extends BaseApiController
         }
 
         $updated = $this->reportModel->find($report['id']);
-        return $this->respondSuccess($updated, 'דוח פיקוח עודכן בהצלחה');
+        return $this->respondSuccess($updated, 'Supervision report updated successfully');
     }
 
     /**
@@ -233,16 +233,16 @@ class SupervisionController extends BaseApiController
         $userData = $this->checkToken();
         if (!$userData) return $this->respondUnauthorized();
         if (!$this->userHasPermission($userData, Permissions::DELETE_REPORTS)) {
-            return $this->respondForbidden('אין לך הרשאה למחוק דוחות');
+            return $this->respondForbidden('You do not have permission to delete reports');
         }
 
         $report = $this->reportModel->where('uuid', $uuid)->first();
         if (!$report) {
-            return $this->respondError('דוח פיקוח לא נמצא', 404);
+            return $this->respondError('Supervision report not found', 404);
         }
 
         $this->reportModel->delete($report['id']);
-        return $this->respondSuccess(null, 'דוח פיקוח נמחק בהצלחה');
+        return $this->respondSuccess(null, 'Supervision report deleted successfully');
     }
 
     /**
@@ -255,21 +255,21 @@ class SupervisionController extends BaseApiController
 
         $report = $this->reportModel->where('uuid', $uuid)->first();
         if (!$report) {
-            return $this->respondError('דוח פיקוח לא נמצא', 404);
+            return $this->respondError('Supervision report not found', 404);
         }
 
         $file = $this->request->getFile('image');
         if (!$file || !$file->isValid()) {
-            return $this->respondError('לא נבחר קובץ תמונה');
+            return $this->respondError('No image file was selected');
         }
 
         if ($file->getSize() > 5 * 1024 * 1024) {
-            return $this->respondError('גודל הקובץ מוגבל ל-5MB');
+            return $this->respondError('File size is limited to 5MB');
         }
 
         $allowedTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
         if (!in_array($file->getMimeType(), $allowedTypes)) {
-            return $this->respondError('סוג קובץ לא חוקי');
+            return $this->respondError('Invalid file type');
         }
 
         $usersModel     = new UsersModel();
@@ -286,7 +286,7 @@ class SupervisionController extends BaseApiController
         $file->move($fullDir, $newName);
         $imagePath  = '/' . $relativePath . '/' . $newName;
 
-        return $this->respondSuccess(['image_path' => $imagePath], 'תמונה הועלתה בהצלחה');
+        return $this->respondSuccess(['image_path' => $imagePath], 'Image uploaded successfully');
     }
 
     /**
@@ -299,7 +299,7 @@ class SupervisionController extends BaseApiController
 
         $report = $this->reportModel->where('uuid', $uuid)->first();
         if (!$report) {
-            return $this->respondError('דוח פיקוח לא נמצא', 404);
+            return $this->respondError('Supervision report not found', 404);
         }
 
         $userId         = $userData->user_id;
@@ -312,19 +312,19 @@ class SupervisionController extends BaseApiController
             $quotaCheck = $this->pdfQuotaService->canOrganizationGeneratePdf($organizationId, $userId);
 
             if (!$quotaCheck['allowed']) {
-                $errorMessage = 'חריגה ממכסת הפקת PDF חודשית';
+                $errorMessage = 'Monthly PDF generation quota exceeded';
                 $errorCode    = 'quota_exceeded';
 
                 if (
                     strpos($quotaCheck['reason'], 'no active subscription') !== false ||
                     strpos($quotaCheck['reason'], 'No active subscription') !== false
                 ) {
-                    $errorMessage = 'אין מנוי פעיל. יש לרכוש מנוי כדי להפיק דוחות PDF';
+                    $errorMessage = 'No active subscription. A subscription is required to generate PDF reports';
                     $errorCode    = 'no_active_subscription';
                 } elseif (strpos($quotaCheck['reason'], 'exceeded') !== false) {
                     $used         = $quotaCheck['used'] ?? 0;
                     $limit        = $quotaCheck['limit'] ?? 0;
-                    $errorMessage = "מכסת הפקת המסמכים החודשית נגמרה. השתמשת ב-{$used} מתוך {$limit} דוחות";
+                    $errorMessage = "You have used up your monthly document quota. You have used {$used} of {$limit} reports";
                 }
 
                 return $this->respond([
@@ -412,7 +412,7 @@ class SupervisionController extends BaseApiController
         $pdfContent = $this->generatePdfFromHtml($html, $reportData);
 
         if (!$pdfContent) {
-            return $this->respondError('שגיאה ביצירת PDF', 500);
+            return $this->respondError('Failed to generate the PDF', 500);
         }
 
         $relativePath = 'uploads/pdfs-supervision/' . $organizationId . '/' . $userId . '/' . $uuid;
@@ -484,7 +484,7 @@ class SupervisionController extends BaseApiController
             'file_size' => strlen($pdfContent),
             'quota'     => $quotaInfo,
             'pdf_usage' => $pdfUsageData,
-        ], 'PDF דוח פיקוח נוצר בהצלחה');
+        ], 'Supervision report PDF generated successfully');
     }
 
     /**
@@ -494,7 +494,7 @@ class SupervisionController extends BaseApiController
     {
         $report = $this->reportModel->where('uuid', $uuid)->first();
         if (!$report) {
-            return $this->respond(['status' => false, 'message' => 'לא נמצא'], 404);
+            return $this->respond(['status' => false, 'message' => 'Not found'], 404);
         }
 
         $organizationId = $report['organization_id'] ?? 'default';
@@ -502,12 +502,12 @@ class SupervisionController extends BaseApiController
         $pdfDir         = FCPATH . 'uploads/pdfs-supervision/' . $organizationId . '/' . $userId . '/' . $uuid;
 
         if (!is_dir($pdfDir)) {
-            return $this->respond(['status' => false, 'message' => 'PDF לא נמצא'], 404);
+            return $this->respond(['status' => false, 'message' => 'PDF not found'], 404);
         }
 
         $files = glob($pdfDir . '/*.pdf');
         if (empty($files)) {
-            return $this->respond(['status' => false, 'message' => 'PDF לא נמצא'], 404);
+            return $this->respond(['status' => false, 'message' => 'PDF not found'], 404);
         }
 
         usort($files, fn($a, $b) => filemtime($b) - filemtime($a));
@@ -527,12 +527,12 @@ class SupervisionController extends BaseApiController
         $userData = $this->checkToken();
         if (!$userData) return $this->respondUnauthorized();
         if (!$this->userHasPermission($userData, Permissions::DUPLICATE_REPORTS)) {
-            return $this->respondForbidden('אין לך הרשאה לשכפל דוחות');
+            return $this->respondForbidden('You do not have permission to duplicate reports');
         }
 
         $original = $this->reportModel->where('uuid', $uuid)->first();
         if (!$original) {
-            return $this->respondError('דוח פיקוח לא נמצא', 404);
+            return $this->respondError('Supervision report not found', 404);
         }
 
         $db = \Config\Database::connect();
@@ -540,13 +540,13 @@ class SupervisionController extends BaseApiController
 
         try {
             $newUuid     = \Ramsey\Uuid\Uuid::uuid4()->toString();
-            $newTitle    = ($original['project_name'] ?? 'דוח פיקוח') . ' - עותק';
+            $newTitle    = ($original['project_name'] ?? 'Supervision Report') . ' - Copy';
 
             $origFileName = $original['file_name'] ?? '';
             $dotPos       = strrpos($origFileName, '.');
             $newFileName  = $dotPos !== false
-                ? substr($origFileName, 0, $dotPos) . ' - העתק' . substr($origFileName, $dotPos)
-                : $origFileName . ' - העתק';
+                ? substr($origFileName, 0, $dotPos) . ' - Copy' . substr($origFileName, $dotPos)
+                : $origFileName . ' - Copy';
 
             $newReportData = [
                 'uuid'                 => $newUuid,
@@ -610,14 +610,14 @@ class SupervisionController extends BaseApiController
             $db->transComplete();
 
             if ($db->transStatus() === false) {
-                return $this->respondError('שגיאה בשכפול דוח הפיקוח', 500);
+                return $this->respondError('Failed to duplicate the supervision report', 500);
             }
 
             return $this->respondSuccess([
                 'id'           => $newId,
                 'uuid'         => $newUuid,
                 'project_name' => $newTitle,
-            ], 'דוח פיקוח שוכפל בהצלחה');
+            ], 'Supervision report duplicated successfully');
         } catch (\Exception $e) {
             $db->transRollback();
             return $this->respondError($e->getMessage(), 500);
@@ -654,7 +654,7 @@ class SupervisionController extends BaseApiController
     protected function sendSupervisionEmailAsync(string $email, string $userName, string $filePath, string $fileName, array $report): void
     {
         try {
-            $reportTitle = $report['project_name'] ?? 'דוח פיקוח';
+            $reportTitle = $report['project_name'] ?? 'Supervision Report';
             $reportDate  = !empty($report['log_date_from'])
                 ? date('d/m/Y', strtotime($report['log_date_from']))
                 : date('d/m/Y');

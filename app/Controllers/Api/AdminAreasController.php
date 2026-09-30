@@ -55,7 +55,7 @@ class AdminAreasController extends BaseApiController
 
         $area = $this->areaModel->find($id);
         if (!$area) {
-            return $this->respondError('אזור לא נמצא', 404);
+            return $this->respondError('Area not found', 404);
         }
 
         return $this->respondSuccess($area);
@@ -72,7 +72,7 @@ class AdminAreasController extends BaseApiController
         $data = $this->request->getJSON(true) ?? $this->request->getPost();
 
         if (empty($data['name'])) {
-            return $this->respondError('שם האזור הוא שדה חובה', 400);
+            return $this->respondError('Area name is required', 400);
         }
 
         $areaData = [
@@ -88,10 +88,10 @@ class AdminAreasController extends BaseApiController
             $newId = $this->areaModel->getInsertID();
             $area = $this->areaModel->find($newId);
 
-            return $this->respondSuccess($area, 'אזור נוצר בהצלחה', 201);
+            return $this->respondSuccess($area, 'Area created successfully', 201);
         } catch (\Exception $e) {
             log_message('error', 'Failed to create area: ' . $e->getMessage());
-            return $this->respondError('שגיאה ביצירת האזור', 500);
+            return $this->respondError('Failed to create the area', 500);
         }
     }
 
@@ -105,7 +105,7 @@ class AdminAreasController extends BaseApiController
 
         $area = $this->areaModel->find($id);
         if (!$area) {
-            return $this->respondError('אזור לא נמצא', 404);
+            return $this->respondError('Area not found', 404);
         }
 
         $data = $this->request->getJSON(true) ?? $this->request->getPost();
@@ -126,17 +126,17 @@ class AdminAreasController extends BaseApiController
         }
 
         if (empty($updateData)) {
-            return $this->respondError('אין נתונים לעדכון', 400);
+            return $this->respondError('No data to update', 400);
         }
 
         try {
             $this->areaModel->update($id, $updateData);
             $updatedArea = $this->areaModel->find($id);
 
-            return $this->respondSuccess($updatedArea, 'אזור עודכן בהצלחה');
+            return $this->respondSuccess($updatedArea, 'Area updated successfully');
         } catch (\Exception $e) {
             log_message('error', 'Failed to update area: ' . $e->getMessage());
-            return $this->respondError('שגיאה בעדכון האזור', 500);
+            return $this->respondError('Failed to update the area', 500);
         }
     }
 
@@ -161,15 +161,15 @@ class AdminAreasController extends BaseApiController
             ]);
 
             if ($response === false) {
-                return $this->respondError('שגיאה בשליחת עדכון WebSocket', 500);
+                return $this->respondError('Failed to send the WebSocket update', 500);
             }
 
             return $this->respondSuccess([
                 'areas_count' => count($areas),
-            ], 'אזורים נדחפו בהצלחה לכל המשתמשים');
+            ], 'Areas pushed successfully to all users');
         } catch (\Exception $e) {
             log_message('error', 'Failed to push areas: ' . $e->getMessage());
-            return $this->respondError('שגיאה בדחיפת האזורים', 500);
+            return $this->respondError('Failed to push the areas', 500);
         }
     }
 
@@ -185,7 +185,7 @@ class AdminAreasController extends BaseApiController
 
         $area = $this->areaModel->find($id);
         if (!$area) {
-            return $this->respondError('אזור לא נמצא', 404);
+            return $this->respondError('Area not found', 404);
         }
 
         $data = $this->request->getJSON(true) ?? [];
@@ -209,10 +209,10 @@ class AdminAreasController extends BaseApiController
             return $this->respondSuccess([
                 'attached' => count($attach),
                 'detached' => count($detach),
-            ], 'תגיות עודכנו בהצלחה');
+            ], 'Tags updated successfully');
         } catch (\Exception $e) {
             log_message('error', 'Failed to attach tags to area: ' . $e->getMessage());
-            return $this->respondError('שגיאה בעדכון התגיות', 500);
+            return $this->respondError('Failed to update the tags', 500);
         }
     }
 
@@ -226,15 +226,15 @@ class AdminAreasController extends BaseApiController
 
         $area = $this->areaModel->find($id);
         if (!$area) {
-            return $this->respondError('אזור לא נמצא', 404);
+            return $this->respondError('Area not found', 404);
         }
 
         try {
             $this->areaModel->delete($id);
-            return $this->respondSuccess(null, 'אזור נמחק בהצלחה');
+            return $this->respondSuccess(null, 'Area deleted successfully');
         } catch (\Exception $e) {
             log_message('error', 'Failed to delete area: ' . $e->getMessage());
-            return $this->respondError('שגיאה במחיקת האזור', 500);
+            return $this->respondError('Failed to delete the area', 500);
         }
     }
 }

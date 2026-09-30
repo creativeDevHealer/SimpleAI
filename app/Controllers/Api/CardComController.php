@@ -64,7 +64,7 @@ class CardComController extends BaseApiController
                 $couponModel = new CouponModel();
                 $coupon = $couponModel->getByCode($couponCode);
                 if (!$coupon) {
-                    return $this->respondError('קופון לא תקין או פג תוקף', 400);
+                    return $this->respondError('Invalid or expired coupon', 400);
                 }
                 $couponId = (int)$coupon['id'];
                 $discountPercent = (float)$coupon['discount_percent'];
@@ -333,7 +333,7 @@ class CardComController extends BaseApiController
             $coupon = $couponModel->getByCode($couponCode);
 
             if (!$coupon) {
-                return $this->respondError('קופון לא תקין או פג תוקף', 400);
+                return $this->respondError('Invalid or expired coupon', 400);
             }
 
             if ((float)$coupon['discount_percent'] < 100) {
@@ -372,7 +372,7 @@ class CardComController extends BaseApiController
 
             log_message('info', "Free checkout: user {$userData->user_id} activated plan {$plan['slug']} with 100% coupon {$coupon['code']}");
 
-            return $this->respondSuccess(null, 'המנוי הופעל בהצלחה');
+            return $this->respondSuccess(null, 'Subscription activated successfully');
         } catch (\Exception $e) {
             log_message('error', 'Free checkout error: ' . $e->getMessage());
             return $this->respondError('Internal server error', 500);

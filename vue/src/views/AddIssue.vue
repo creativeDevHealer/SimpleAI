@@ -226,7 +226,7 @@
                             </div>
                         </div>
                         <input ref="cameraInput" type="file" accept="image/*" capture="environment"
-                            @change="handleImageUpload" style="display: none" multiple />
+                            @change="handleImageUpload($event, { fromCamera: true })" style="display: none" multiple />
                         <input ref="imageInput" type="file" accept="image/*" @change="handleImageUpload"
                             style="display: none" multiple />
                     </div>
@@ -533,6 +533,7 @@ import { useUploadStatus } from '@/composables/useUploadStatus'
 import { fetchApi } from '@/plugins/axios'
 import syncService from '@/services/SyncService'
 import { compressImage, compressBase64Image } from '@/utils/imageCompression'
+import { getCaptureLocation, stampPhoto } from '@/utils/photoStamp'
 import AiIssueDialog from '@/components/issues/AiIssueDialog.vue'
 import EditSourceDialog from '@/components/issues/EditSourceDialog.vue'
 import DefectAutocompleteField from '@/components/issues/DefectAutocompleteField.vue'
@@ -1246,6 +1247,9 @@ const removeDefectField = (index) => {
 
 const openCamera = async () => {
     if (Capacitor.isNativePlatform()) {
+        // Ask for a position while the camera is open, so stamping the photo
+        // costs no extra wait once the shot is taken.
+        const locationPromise = getCaptureLocation()
         try {
             const photo = await Camera.getPhoto({
                 quality: 75,
@@ -1261,7 +1265,12 @@ const openCamera = async () => {
                 saveToGallery: true,
             })
             const imageUuid = generateUUID()
-            const base64 = `data:image/jpeg;base64,${photo.base64String}`
+            const takenAt = new Date()
+            const location = await locationPromise
+            const base64 = await stampPhoto(
+                `data:image/jpeg;base64,${photo.base64String}`,
+                { lat: location?.lat, lng: location?.lng, takenAt },
+            )
             let localPath = null
             let displayUrl = base64
 
@@ -1280,6 +1289,9 @@ const openCamera = async () => {
                 caption: '',
                 isEdited: false,
                 deleted_at: null,
+                captured_lat: location?.lat ?? null,
+                captured_lng: location?.lng ?? null,
+                captured_at: takenAt.toISOString(),
             })
         } catch (error) {
             if (error?.message !== 'User cancelled photos app') {
@@ -1296,21 +1308,30 @@ const openGallery = () => {
     imageInput.value?.click()
 }
 
-const handleImageUpload = async (event) => {
+const handleImageUpload = async (event, { fromCamera = false } = {}) => {
     const files = event.target.files
     if (!files) return
+
+    // Only a photo taken right now is stamped: for one picked from the gallery
+    // the current position says nothing about where the shot was taken.
+    const location = fromCamera ? await getCaptureLocation() : null
 
     // כיווץ כל התמונות במקביל
     for (const file of Array.from(files)) {
         try {
             // כיווץ התמונה לפני העלאה — מותאם ליעד השרת (1200/0.75)
             // כך השרת יכול לדלג על GD לחלוטין (חיסכון משמעותי בזמן CPU תחת עומס)
-            const compressedBase64 = await compressImage(file, {
+            const rawBase64 = await compressImage(file, {
                 maxWidth: 1200,
                 maxHeight: 1200,
                 quality: 0.75,
                 mimeType: 'image/jpeg'
             })
+
+            const takenAt = fromCamera ? new Date() : null
+            const compressedBase64 = fromCamera
+                ? await stampPhoto(rawBase64, { lat: location?.lat, lng: location?.lng, takenAt })
+                : rawBase64
 
             const imageUuid = generateUUID()
             let localPath = null
@@ -1335,7 +1356,10 @@ const handleImageUpload = async (event) => {
                 preview: displayUrl,
                 caption: '',
                 isEdited: false,
-                deleted_at: null
+                deleted_at: null,
+                captured_lat: location?.lat ?? null,
+                captured_lng: location?.lng ?? null,
+                captured_at: takenAt ? takenAt.toISOString() : null
             }
             images.value.push(newImage)
         } catch (error) {

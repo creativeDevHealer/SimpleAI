@@ -10,10 +10,13 @@ use App\Services\AiTakeoffService;
 use App\Services\CustomerInvoiceService;
 use App\Services\QuoteDocumentService;
 use App\Services\QuoteExcelExportService;
+use App\Services\QuoteFolderService;
 use App\Services\QuotePricingService;
 use App\Services\QuoteService;
 use App\Traits\QuoteAccessTrait;
+use DomainException;
 use Ramsey\Uuid\Uuid;
+use Throwable;
 
 /**
  * Price quotes (simpleai.pdf, chapters 2–4).
@@ -31,6 +34,7 @@ class QuotesController extends BaseApiController
     protected QuotePricingService $pricing;
     protected QuoteService $quotes;
     protected QuoteDocumentService $documents;
+    protected QuoteFolderService $folders;
 
     public function initController($request, $response, $logger)
     {
@@ -42,6 +46,7 @@ class QuotesController extends BaseApiController
         $this->pricing         = new QuotePricingService();
         $this->quotes          = new QuoteService($this->pricing);
         $this->documents       = new QuoteDocumentService();
+        $this->folders         = new QuoteFolderService();
     }
 
     // =========================================================================
@@ -56,8 +61,8 @@ class QuotesController extends BaseApiController
 
         $orgId = $this->currentOrganizationId($user);
         $q = $this->quoteModel->select(
-            'id, uuid, user_id, organization_id, quote_number, quote_type, status, revision, title, client_name,'
-            . ' recipient_first_name, recipient_last_name, address, currency, total, signed_at, sent_at, created_at, updated_at'
+            'id, uuid, folder_uuid, user_id, organization_id, quote_number, quote_type, status, revision, title, client_name,'
+            . ' recipient_first_name, recipient_last_name, address, currency, total, last_pdf_path, signed_at, sent_at, created_at, updated_at'
         );
         if ($orgId && $this->userHasPermission($user, Permissions::VIEW_ALL_REPORTS)) {
             $q->where('organization_id', $orgId);
@@ -92,6 +97,10 @@ class QuotesController extends BaseApiController
             $row['number_display'] = '#' . $row['quote_number'];
             $row['total']          = (float) $row['total'];
             $row['revision']       = (int) $row['revision'];
+            // The stored path stays on the server; the app only needs to know
+            // whether there is a PDF to open through the authenticated viewer.
+            $row['has_pdf']        = !empty($row['last_pdf_path']);
+            unset($row['last_pdf_path']);
         }
         unset($row);
 
@@ -140,6 +149,8 @@ class QuotesController extends BaseApiController
         if ($error) return $error;
 
         $this->quoteModel->delete((int) $quote['id']);
+        // The generated PDF must not stay behind in the folder it was filed in.
+        $this->folders->purge($quote);
         return $this->respondSuccess(null, 'Quote deleted');
     }
 
@@ -407,7 +418,7 @@ class QuotesController extends BaseApiController
         }
 
         $quote  = $this->ensureShared($this->quoteModel->find((int) $quote['id']), $user);
-        $stored = $this->renderAndStore($quote, 'quote');
+        $stored = $this->renderAndStore($quote, 'quote', $user);
         if (!$stored) {
             return $this->respond(['status' => false, 'message' => 'Could not create the PDF', 'error_code' => 'pdf_failed'], 500);
         }
@@ -416,11 +427,12 @@ class QuotesController extends BaseApiController
         $queued = $this->documents->queueEmail($email, $doc, $this->publicDocumentUrl('q', $quote['share_token']), $stored['full_path']);
 
         return $this->respondSuccess([
-            'queued'   => $queued,
-            'email'    => $email,
-            'file_url' => $stored['url'],
-            'url'      => $this->publicDocumentUrl('q', $quote['share_token']),
-            'quote'    => $this->quotes->presentQuote($this->quoteModel->find((int) $quote['id'])),
+            'queued'      => $queued,
+            'email'       => $email,
+            'file_url'    => $stored['url'],
+            'folder_uuid' => $stored['folder_uuid'],
+            'url'         => $this->publicDocumentUrl('q', $quote['share_token']),
+            'quote'       => $this->quotes->presentQuote($this->quoteModel->find((int) $quote['id'])),
         ], $queued ? 'Email sent' : 'Could not send the email');
     }
 
@@ -436,11 +448,56 @@ class QuotesController extends BaseApiController
             return $gate;
         }
 
-        $stored = $this->renderAndStore($quote, $mode);
+        $stored = $this->renderAndStore($quote, $mode, $user);
         if (!$stored) {
             return $this->respond(['status' => false, 'message' => 'Could not create the PDF', 'error_code' => 'pdf_failed'], 500);
         }
-        return $this->respondSuccess(['file_url' => $stored['url'], 'file_name' => $stored['file_name'], 'mode' => $mode]);
+        return $this->respondSuccess([
+            'file_url'    => $stored['url'],
+            'file_name'   => $stored['file_name'],
+            'mode'        => $mode,
+            'folder_uuid' => $stored['folder_uuid'],
+        ]);
+    }
+
+    /**
+     * GET /api/quotes/{uuid}/pdf?mode=quote|boq_priced|boq_unpriced
+     *
+     * The stored PDF, served the way folder files are served: a quote carries
+     * customer names, prices and claim numbers, so it is never readable from
+     * the public web root. A token in the query string is accepted because the
+     * app opens the PDF in a browser tab (the same way it opens a report).
+     */
+    public function viewPdf($uuid)
+    {
+        $user = $this->resolveViewUser();
+        if (!$user) return $this->respondUnauthorized();
+
+        $quote = $this->quoteModel->findByUuid((string) $uuid);
+        if (!$quote || !$this->canAccessRecord($quote, $user)) {
+            return $this->respondError('Quote not found', 404);
+        }
+
+        $mode = (string) ($this->request->getGet('mode') ?: 'quote');
+        $mode = in_array($mode, QuoteDocumentService::QUOTE_MODES, true) ? $mode : 'quote';
+
+        try {
+            $path = $this->folders->readablePdfPath($quote, $mode);
+        } catch (DomainException) {
+            return $this->respondError('The PDF has not been generated yet', 404);
+        }
+
+        $name = preg_replace(
+            '/[^a-zA-Z0-9_\-.\x{0590}-\x{05FF}]/u',
+            '_',
+            basename((string) $quote['title']) ?: 'quote'
+        );
+
+        return $this->response
+            ->setHeader('Content-Type', 'application/pdf')
+            ->setHeader('Content-Disposition', 'inline; filename="' . $name . '.pdf"')
+            ->setHeader('Cache-Control', 'private, no-store')
+            ->setBody(file_get_contents($path));
     }
 
     /** GET /api/quotes/{uuid}/excel?prices=1|0 */
@@ -752,6 +809,22 @@ class QuotesController extends BaseApiController
         return [$user, $quote, null];
     }
 
+    /** Authorization header, or a token in the query string for a browser tab. */
+    private function resolveViewUser(): ?object
+    {
+        $user = $this->checkToken();
+        if ($user) return $user;
+
+        $token = (string) ($this->request->getGet('token') ?? '');
+        if ($token === '') return null;
+
+        try {
+            return $this->tokenService->decodeToken($token);
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
     private function full(array $quote, object $user): array
     {
         return array_merge($this->quotes->loadFull($quote), ['permissions' => $this->quotePermissions($user)]);
@@ -829,7 +902,13 @@ class QuotesController extends BaseApiController
         return $this->quoteModel->find((int) $quote['id']);
     }
 
-    private function renderAndStore(array $quote, string $mode): ?array
+    /**
+     * Renders the document, takes the PDF out of the public web root and files
+     * it in the quote's folder.
+     *
+     * @return array{file_name: string, full_path: string, stored_path: string, url: string, folder_uuid: ?string, folder_file_uuid: ?string}|null
+     */
+    private function renderAndStore(array $quote, string $mode, object $user): ?array
     {
         set_time_limit(240);
         $doc = $this->documents->quoteDocument($quote, $mode, true);
@@ -837,9 +916,15 @@ class QuotesController extends BaseApiController
         if (!$pdf) {
             return null;
         }
-        $stored = $this->documents->storePdf($quote, $doc, $pdf);
+
+        $stored = $this->folders->fileGeneratedPdf(
+            $quote,
+            $mode,
+            $this->documents->storePdf($quote, $doc, $pdf),
+            (int) $user->user_id
+        );
         if ($mode === 'quote') {
-            $this->quoteModel->update((int) $quote['id'], ['last_pdf_path' => $stored['path']]);
+            $this->quoteModel->update((int) $quote['id'], ['last_pdf_path' => $stored['stored_path']]);
         }
         return $stored;
     }

@@ -24,7 +24,7 @@ class CouponController extends BaseApiController
             $planId = $data['plan_id'] ?? null;
 
             if (empty($code)) {
-                return $this->respondError('קוד קופון נדרש', 400);
+                return $this->respondError('Coupon code is required', 400);
             }
 
             if (!$planId) {
@@ -36,7 +36,7 @@ class CouponController extends BaseApiController
             $coupon = $couponModel->getByCode($code);
 
             if (!$coupon) {
-                return $this->respondError('קופון לא תקין או פג תוקף', 400);
+                return $this->respondError('Invalid or expired coupon', 400);
             }
 
             // Get plan to calculate discounted price
@@ -62,7 +62,7 @@ class CouponController extends BaseApiController
                 'original_amount'  => $originalPrice,
                 'discount_amount'  => round($originalPrice - $discountedPrice, 2),
                 'final_amount'     => $discountedPrice,
-            ], 'קופון תקין!');
+            ], 'Coupon is valid!');
         } catch (\Exception $e) {
             log_message('error', 'Coupon validate error: ' . $e->getMessage());
             return $this->respondError('Internal server error', 500);

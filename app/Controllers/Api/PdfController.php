@@ -150,7 +150,7 @@ class PdfController extends BaseApiController
         $publicRoot = realpath(FCPATH);
 
         if (!$fullPath || !$publicRoot || !str_starts_with($fullPath, $publicRoot . DIRECTORY_SEPARATOR)) {
-            return $this->response->setStatusCode(404)->setBody('PDF לא נמצא');
+            return $this->response->setStatusCode(404)->setBody('PDF not found');
         }
 
         $safeFileName = preg_replace('/[^a-zA-Z0-9_\-\.\x{0590}-\x{05FF}]/u', '_', $fileName);
@@ -248,7 +248,7 @@ class PdfController extends BaseApiController
         $reportData = $this->renderingService->getFullReportData($idOrUuid);
 
         if (!$reportData) {
-            return $this->response->setStatusCode(404)->setBody('דוח לא נמצא');
+            return $this->response->setStatusCode(404)->setBody('Report not found');
         }
 
         // בדיקת בעלות
@@ -297,7 +297,7 @@ class PdfController extends BaseApiController
         $reportData = $this->renderingService->getFullReportData($idOrUuid);
 
         if (!$reportData) {
-            return $this->response->setStatusCode(404)->setBody('דוח לא נמצא');
+            return $this->response->setStatusCode(404)->setBody('Report not found');
         }
 
         // בדיקת בעלות
@@ -352,7 +352,7 @@ class PdfController extends BaseApiController
         $reportData = $this->renderingService->getFullReportData($idOrUuid);
 
         if (!$reportData) {
-            return $this->response->setStatusCode(404)->setBody('דוח לא נמצא');
+            return $this->response->setStatusCode(404)->setBody('Report not found');
         }
 
         // בדיקת בעלות
@@ -375,7 +375,7 @@ class PdfController extends BaseApiController
         $pdfContent = $this->generatePdfFromHtml($html, $reportData);
 
         if (!$pdfContent) {
-            return $this->response->setStatusCode(500)->setBody('שגיאה ביצירת PDF');
+            return $this->response->setStatusCode(500)->setBody('Failed to generate the PDF');
         }
 
         // שם הקובץ
@@ -413,7 +413,7 @@ class PdfController extends BaseApiController
         $reportData = $this->renderingService->getFullReportData($idOrUuid);
 
         if (!$reportData) {
-            return $this->response->setStatusCode(404)->setBody('דוח לא נמצא');
+            return $this->response->setStatusCode(404)->setBody('Report not found');
         }
 
         if ($userData && !$this->userOwnsReport($reportData['report'], $userData)) {
@@ -435,13 +435,13 @@ class PdfController extends BaseApiController
 
         // בדיקה אם התיקייה קיימת
         if (!is_dir($fullDir)) {
-            return $this->response->setStatusCode(404)->setBody('PDF לא נמצא - הדוח טרם הופק');
+            return $this->response->setStatusCode(404)->setBody('PDF not found - the report has not been generated yet');
         }
 
         // מציאת הקובץ האחרון בתיקייה (כל קבצי PDF)
         $files = glob($fullDir . '/*.pdf');
         if (empty($files)) {
-            return $this->response->setStatusCode(404)->setBody('PDF לא נמצא - הדוח טרם הופק');
+            return $this->response->setStatusCode(404)->setBody('PDF not found - the report has not been generated yet');
         }
 
         // מיון לפי תאריך שינוי (האחרון)
@@ -476,7 +476,7 @@ class PdfController extends BaseApiController
 
         $reportData = $this->renderingService->getFullReportData($reportUuid);
         if (!$reportData) {
-            return $this->response->setStatusCode(404)->setBody('דוח לא נמצא');
+            return $this->response->setStatusCode(404)->setBody('Report not found');
         }
         if (!$this->userOwnsReport($reportData['report'], $userData)) {
             return $this->response->setStatusCode(403)->setBody('Forbidden');
@@ -487,7 +487,7 @@ class PdfController extends BaseApiController
             (int) $reportData['report']['id']
         );
         if (!$record) {
-            return $this->response->setStatusCode(404)->setBody('PDF לא נמצא - טרם הופק עבורך');
+            return $this->response->setStatusCode(404)->setBody('PDF not found - it has not been generated for you yet');
         }
 
         return $this->streamPdfRecord(
@@ -500,12 +500,12 @@ class PdfController extends BaseApiController
     {
         $record = $this->pdfRecordModel->getByUuid($recordUuid);
         if (!$record || empty($record['report_id'])) {
-            return $this->response->setStatusCode(404)->setBody('PDF לא נמצא');
+            return $this->response->setStatusCode(404)->setBody('PDF not found');
         }
 
         $report = $this->reportModel->find((int) $record['report_id']);
         if (!$report || !empty($report['deleted_at'])) {
-            return $this->response->setStatusCode(404)->setBody('PDF לא נמצא');
+            return $this->response->setStatusCode(404)->setBody('PDF not found');
         }
 
         return $this->streamPdfRecord($record, $report['file_name'] ?? 'report');
@@ -537,7 +537,7 @@ class PdfController extends BaseApiController
         if (!$reportData) {
             return $this->response->setJSON([
                 'status' => false,
-                'message' => 'דוח לא נמצא'
+                'message' => 'Report not found'
             ])->setStatusCode(404);
         }
 
@@ -564,19 +564,19 @@ class PdfController extends BaseApiController
                 log_message('warning', "PDF quota exceeded for organization {$organizationId}: " . $quotaCheck['reason']);
 
                 // קביעת הודעת שגיאה לפי סיבת הכישלון
-                $errorMessage = 'חריגה ממכסת הפקת PDF חודשית';
+                $errorMessage = 'Monthly PDF generation quota exceeded';
                 $errorCode = 'quota_exceeded';
 
                 if (
                     strpos($quotaCheck['reason'], 'no active subscription') !== false ||
                     strpos($quotaCheck['reason'], 'No active subscription') !== false
                 ) {
-                    $errorMessage = 'אין מנוי פעיל. יש לרכוש מנוי כדי להפיק דוחות PDF';
+                    $errorMessage = 'No active subscription. A subscription is required to generate PDF reports';
                     $errorCode = 'no_active_subscription';
                 } elseif (strpos($quotaCheck['reason'], 'exceeded') !== false) {
                     $used = $quotaCheck['used'] ?? 0;
                     $limit = $quotaCheck['limit'] ?? 0;
-                    $errorMessage = "מכסת הפקת המסמכים החודשית נגמרה. השתמשת ב-{$used} מתוך {$limit} דוחות";
+                    $errorMessage = "You have used up your monthly document quota. You have used {$used} of {$limit} reports";
                     $errorCode = 'quota_exceeded';
                 }
 
@@ -607,7 +607,7 @@ class PdfController extends BaseApiController
         if (!$pdfContent) {
             return $this->response->setJSON([
                 'status' => false,
-                'message' => 'שגיאה ביצירת PDF'
+                'message' => 'Failed to generate the PDF'
             ])->setStatusCode(500);
         }
 
@@ -702,7 +702,7 @@ class PdfController extends BaseApiController
 
         return $this->response->setJSON([
             'status' => true,
-            'message' => 'PDF נוצר בהצלחה',
+            'message' => 'PDF generated successfully',
             'data' => [
                 'file_name' => $fileName,
                 'file_url' => $fileUrl,
@@ -738,7 +738,7 @@ class PdfController extends BaseApiController
 
         $viewData = $this->buildWorkLogViewData($uuid);
         if ($viewData === null) {
-            return $this->response->setStatusCode(404)->setBody('יומן עבודה לא נמצא');
+            return $this->response->setStatusCode(404)->setBody('Work log not found');
         }
 
         // בדיקת בעלות
@@ -764,7 +764,7 @@ class PdfController extends BaseApiController
 
         $viewData = $this->buildWorkLogViewData($uuid);
         if ($viewData === null) {
-            return $this->response->setStatusCode(404)->setBody('יומן עבודה לא נמצא');
+            return $this->response->setStatusCode(404)->setBody('Work log not found');
         }
 
         // בדיקת בעלות
@@ -777,7 +777,7 @@ class PdfController extends BaseApiController
         $pdfContent = $this->generatePdfFromHtml($html, $reportData);
 
         if (!$pdfContent) {
-            return $this->response->setStatusCode(500)->setBody('שגיאה ביצירת PDF');
+            return $this->response->setStatusCode(500)->setBody('Failed to generate the PDF');
         }
 
         $workLog = $viewData['workLog'];
@@ -906,7 +906,7 @@ class PdfController extends BaseApiController
     {
         try {
             // הכנת נתוני הדוח לפרמטרים
-            $reportTitle = $report['title'] ?? 'דוח חדש';
+            $reportTitle = $report['title'] ?? 'New Report';
             $reportDate = !empty($report['visit_date'])
                 ? date('d/m/Y', strtotime($report['visit_date']))
                 : date('d/m/Y');
@@ -973,7 +973,7 @@ class PdfController extends BaseApiController
                 return false;
             }
 
-            $reportTitle = $report['title'] ?? 'דוח חדש';
+            $reportTitle = $report['title'] ?? 'New Report';
             $reportDate = !empty($report['visit_date'])
                 ? date('d/m/Y', strtotime($report['visit_date']))
                 : date('d/m/Y');

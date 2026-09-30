@@ -156,8 +156,14 @@ async function pdf() {
     busy.pdf = true
     const result = await store.pdf('quote')
     busy.pdf = false
-    if (result.ok) openUrl(result.url)
-    else explain(result, t('quotes.errors.pdf'))
+    if (!result.ok) return explain(result, t('quotes.errors.pdf'))
+
+    // The generated quote is kept with the other documents, so say where it went.
+    showSnackbar(
+        result.folderUuid ? t('quotes.document.pdfFiled') : t('quotes.document.pdfInMyReports'),
+        'success',
+    )
+    openUrl(result.url)
 }
 
 async function openShare() {

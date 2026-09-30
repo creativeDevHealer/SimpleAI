@@ -81,7 +81,7 @@ class AdminStandardController extends BaseApiController
 
         $standard = $this->standardModel->find($id);
         if (!$standard) {
-            return $this->respondError('תקן לא נמצא', 404);
+            return $this->respondError('Standard not found', 404);
         }
 
         // הוספת שם הקטגוריה
@@ -105,19 +105,19 @@ class AdminStandardController extends BaseApiController
 
         // Validation
         if (empty($data['name'])) {
-            return $this->respondError('שם התקן הוא שדה חובה', 400);
+            return $this->respondError('Standard name is required', 400);
         }
 
         // Handle image upload
         $image = $this->request->getFile('standard_image');
         if (!$image || !$image->isValid()) {
-            return $this->respondError('יש להעלות תמונה לתקן', 400);
+            return $this->respondError('An image must be uploaded for the standard', 400);
         }
 
         // Validate image type
         $validTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
         if (!in_array($image->getMimeType(), $validTypes)) {
-            return $this->respondError('סוג קובץ לא נתמך. יש להעלות תמונה בפורמט: JPG, PNG, GIF או WEBP', 400);
+            return $this->respondError('Unsupported file type. Please upload an image in one of these formats: JPG, PNG, GIF or WEBP', 400);
         }
 
         // Generate unique filename
@@ -131,7 +131,7 @@ class AdminStandardController extends BaseApiController
 
         // Move uploaded file
         if (!$image->move($uploadPath, $newName)) {
-            return $this->respondError('שגיאה בהעלאת התמונה', 500);
+            return $this->respondError('Failed to upload the image', 500);
         }
 
         $standardData = [
@@ -172,7 +172,7 @@ class AdminStandardController extends BaseApiController
                 $standard['category_name'] = $category ? $category['name'] : null;
             }
 
-            return $this->respondSuccess($standard, 'תקן נוצר בהצלחה', 201);
+            return $this->respondSuccess($standard, 'Standard created successfully', 201);
         } catch (\Exception $e) {
             // Delete uploaded file on error
             if (file_exists($uploadPath . $newName)) {
@@ -180,7 +180,7 @@ class AdminStandardController extends BaseApiController
             }
             log_message('error', 'Failed to create standard: ' . $e->getMessage());
             log_message('error', 'Stack trace: ' . $e->getTraceAsString());
-            return $this->respondError('שגיאה ביצירת התקן: ' . $e->getMessage(), 500);
+            return $this->respondError('Failed to create the standard: ' . $e->getMessage(), 500);
         }
     }
 
@@ -194,7 +194,7 @@ class AdminStandardController extends BaseApiController
 
         $standard = $this->standardModel->find($id);
         if (!$standard) {
-            return $this->respondError('תקן לא נמצא', 404);
+            return $this->respondError('Standard not found', 404);
         }
 
         $data = $this->request->getPost();
@@ -219,7 +219,7 @@ class AdminStandardController extends BaseApiController
             // Validate image type
             $validTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
             if (!in_array($image->getMimeType(), $validTypes)) {
-                return $this->respondError('סוג קובץ לא נתמך. יש להעלות תמונה בפורמט: JPG, PNG, GIF או WEBP', 400);
+                return $this->respondError('Unsupported file type. Please upload an image in one of these formats: JPG, PNG, GIF or WEBP', 400);
             }
 
             // Generate unique filename
@@ -245,7 +245,7 @@ class AdminStandardController extends BaseApiController
         }
 
         if (empty($updateData)) {
-            return $this->respondError('אין נתונים לעדכון', 400);
+            return $this->respondError('No data to update', 400);
         }
 
         try {
@@ -261,14 +261,14 @@ class AdminStandardController extends BaseApiController
             if ($result === false) {
                 $error = $db->error();
                 log_message('error', 'Update query failed: ' . json_encode($error));
-                return $this->respondError('שגיאה בעדכון התקן: ' . ($error['message'] ?? 'Unknown error'), 500);
+                return $this->respondError('Failed to update the standard: ' . ($error['message'] ?? 'Unknown error'), 500);
             }
 
             $updatedStandard = $builder->where('id', (string)$id)->get()->getRowArray();
 
             if (!$updatedStandard) {
                 log_message('error', 'Standard not found after update');
-                return $this->respondError('התקן לא נמצא לאחר העדכון', 500);
+                return $this->respondError('The standard was not found after the update', 500);
             }
 
             // הוספת שם הקטגוריה
@@ -277,11 +277,11 @@ class AdminStandardController extends BaseApiController
                 $updatedStandard['category_name'] = $category ? $category['name'] : null;
             }
 
-            return $this->respondSuccess($updatedStandard, 'תקן עודכן בהצלחה');
+            return $this->respondSuccess($updatedStandard, 'Standard updated successfully');
         } catch (\Exception $e) {
             log_message('error', 'Failed to update standard: ' . $e->getMessage());
             log_message('error', 'Stack trace: ' . $e->getTraceAsString());
-            return $this->respondError('שגיאה בעדכון התקן: ' . $e->getMessage(), 500);
+            return $this->respondError('Failed to update the standard: ' . $e->getMessage(), 500);
         }
     }
 
@@ -298,7 +298,7 @@ class AdminStandardController extends BaseApiController
 
         $standard = $builder->where('id', (string)$id)->get()->getRowArray();
         if (!$standard) {
-            return $this->respondError('תקן לא נמצא', 404);
+            return $this->respondError('Standard not found', 404);
         }
 
         try {
@@ -316,13 +316,13 @@ class AdminStandardController extends BaseApiController
             if ($result === false) {
                 $error = $db->error();
                 log_message('error', 'Delete query failed: ' . json_encode($error));
-                return $this->respondError('שגיאה במחיקת התקן: ' . ($error['message'] ?? 'Unknown error'), 500);
+                return $this->respondError('Failed to delete the standard: ' . ($error['message'] ?? 'Unknown error'), 500);
             }
 
-            return $this->respondSuccess(null, 'תקן נמחק בהצלחה');
+            return $this->respondSuccess(null, 'Standard deleted successfully');
         } catch (\Exception $e) {
             log_message('error', 'Failed to delete standard: ' . $e->getMessage());
-            return $this->respondError('שגיאה במחיקת התקן: ' . $e->getMessage(), 500);
+            return $this->respondError('Failed to delete the standard: ' . $e->getMessage(), 500);
         }
     }
 
@@ -363,16 +363,16 @@ class AdminStandardController extends BaseApiController
             ]);
 
             if ($response === false) {
-                return $this->respondError('שגיאה בשליחת עדכון WebSocket', 500);
+                return $this->respondError('Failed to send the WebSocket update', 500);
             }
 
             return $this->respondSuccess([
                 'standards_count'  => count($standards),
                 'categories_count' => count($categories),
-            ], 'תקנים נדחפו בהצלחה לכל המשתמשים');
+            ], 'Standards pushed successfully to all users');
         } catch (\Exception $e) {
             log_message('error', 'Failed to push standards: ' . $e->getMessage());
-            return $this->respondError('שגיאה בדחיפת התקנים', 500);
+            return $this->respondError('Failed to push the standards', 500);
         }
     }
 
@@ -441,7 +441,7 @@ class AdminStandardController extends BaseApiController
         $data = $this->request->getJSON(true);
 
         if (empty($data['name'])) {
-            return $this->respondError('שם הקטגוריה הוא שדה חובה', 400);
+            return $this->respondError('Category name is required', 400);
         }
 
         $uuid = Uuid::uuid4()->toString();
@@ -464,10 +464,10 @@ class AdminStandardController extends BaseApiController
             // החזר את הנתונים שיצרנו
             $category = $builder->where('uuid', $uuid)->get()->getRowArray();
 
-            return $this->respondSuccess($category, 'קטגוריית תקנים נוצרה בהצלחה', 201);
+            return $this->respondSuccess($category, 'Standard category created successfully', 201);
         } catch (\Exception $e) {
             log_message('error', 'Failed to create standard category: ' . $e->getMessage());
-            return $this->respondError('שגיאה ביצירת קטגוריית התקנים', 500);
+            return $this->respondError('Failed to create the standard category', 500);
         }
     }
 
@@ -481,15 +481,15 @@ class AdminStandardController extends BaseApiController
 
         $category = $this->standardCategoryModel->where('id', $id)->first();
         if (!$category) {
-            return $this->respondError('קטגוריה לא נמצאה', 404);
+            return $this->respondError('Category not found', 404);
         }
 
         try {
             $this->standardCategoryModel->where('id', $id)->delete();
-            return $this->respondSuccess(null, 'קטגוריית תקנים נמחקה בהצלחה');
+            return $this->respondSuccess(null, 'Standard category deleted successfully');
         } catch (\Exception $e) {
             log_message('error', 'Failed to delete standard category: ' . $e->getMessage());
-            return $this->respondError('שגיאה במחיקת קטגוריית התקנים', 500);
+            return $this->respondError('Failed to delete the standard category', 500);
         }
     }
 

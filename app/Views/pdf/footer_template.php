@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="he" dir="rtl">
+<html lang="en" dir="ltr">
 
 <head>
     <meta charset="UTF-8">
@@ -9,7 +9,7 @@
             padding: 0;
             font-family: 'Rubik', 'Assistant', 'Arial', sans-serif;
             font-size: 9pt;
-            direction: rtl;
+            direction: ltr;
         }
 
         .pdf-footer {
@@ -24,7 +24,7 @@
         }
 
         .footer-left {
-            text-align: right;
+            text-align: left;
         }
 
         .footer-center {
@@ -35,7 +35,7 @@
         }
 
         .footer-right {
-            text-align: left;
+            text-align: right;
         }
 
         .page-number {
@@ -48,11 +48,11 @@
 <body>
     <div class="pdf-footer">
         <div class="footer-right">
-            <span class="page-number">עמוד <span class="pageNumber"></span> מתוך <span class="totalPages"></span></span>
+            <span class="page-number">Page <span class="pageNumber"></span> of <span class="totalPages"></span></span>
         </div>
 
         <div class="footer-center">
-            נוצר באמצעות SimpleAI - מערכת ניהול דוחות
+            Produced by inspectoAI - Report Management System
         </div>
 
         <div class="footer-left">

@@ -62,7 +62,7 @@ class Settings extends BaseApiController
         $mode = $data['mode'] ?? null;
 
         if (!in_array($mode, ['sandbox', 'live'])) {
-            return $this->respondError('מצב לא תקין. אפשרויות: sandbox, live', 400);
+            return $this->respondError('Invalid mode. Allowed values: sandbox, live', 400);
         }
 
         $existing = $this->settingsModel->where('setting_key', 'paypal_mode')->first();
@@ -81,6 +81,6 @@ class Settings extends BaseApiController
             ]);
         }
 
-        return $this->respondSuccess(['mode' => $mode], 'מצב PayPal עודכן בהצלחה');
+        return $this->respondSuccess(['mode' => $mode], 'PayPal mode updated successfully');
     }
 }

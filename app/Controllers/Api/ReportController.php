@@ -130,7 +130,7 @@ class ReportController extends BaseApiController
         $report = $this->loadReportScoped($user, $idOrUuid);
 
         if (!$report) {
-            return $this->respondError('דוח לא נמצא', 404);
+            return $this->respondError('Report not found', 404);
         }
 
         return $this->respondSuccess($report);
@@ -150,7 +150,7 @@ class ReportController extends BaseApiController
         $report = $this->loadReportScoped($user, $idOrUuid);
 
         if (!$report) {
-            return $this->respondError('דוח לא נמצא', 404);
+            return $this->respondError('Report not found', 404);
         }
 
         // משתמשים ב-ID המספרי לשאילתות הבאות
@@ -238,23 +238,23 @@ class ReportController extends BaseApiController
         $user = $this->checkToken();
         if (!$user) return $this->respondError('Unauthorized', 401);
         if (!$this->userHasPermission($user, Permissions::CREATE_REPORTS)) {
-            return $this->respondForbidden('אין לך הרשאה ליצור דוחות');
+            return $this->respondForbidden('You do not have permission to create reports');
         }
 
         $data = $this->request->getJSON(true);
 
         // Validation
         if (empty($data['title'])) {
-            return $this->respondError('כותרת הדוח היא שדה חובה', 400);
+            return $this->respondError('Report title is required', 400);
         }
 
         if (empty($data['file_name'])) {
-            return $this->respondError('שם הקובץ הוא שדה חובה', 400);
+            return $this->respondError('File name is required', 400);
         }
 
         // הלקוח חייב לשלוח UUID
         if (empty($data['uuid'])) {
-            return $this->respondError('UUID חסר - יש לעדכן את האפליקציה', 400);
+            return $this->respondError('Missing UUID - please update the application', 400);
         }
 
         // בהיקה שה-UUID לא קיים כבר (למניעת duplicates)
@@ -265,7 +265,7 @@ class ReportController extends BaseApiController
                 'report_id' => $existingReport['id'],
                 'uuid' => $existingReport['uuid'],
                 'already_exists' => true
-            ], 'הדוח כבר קיים במערכת');
+            ], 'The report already exists');
         }
 
         // Prepare data for insertion
@@ -276,6 +276,7 @@ class ReportController extends BaseApiController
             'title' => $data['title'],
             'file_name' => $data['file_name'],
             'client_name' => $data['client_name'] ?? null,
+            'claim_number' => $data['claim_number'] ?? null,
             'phone' => $data['phone'] ?? null,
             'purpose' => $data['purpose'] ?? null,
             'address' => $data['address'] ?? null,
@@ -290,6 +291,7 @@ class ReportController extends BaseApiController
             'structure_image' => $data['structure_image'] ?? null,
             'documents_reviewed' => $data['documents_reviewed'] ?? null,
             'notes' => $data['notes'] ?? null,
+            'conclusions' => $data['conclusions'] ?? null,
             'client_signature' => $data['client_signature'] ?? null,
             'status' => $data['status'] ?? 'draft',
             'synced' => 1 // סומנים כמסונכרן
@@ -298,13 +300,13 @@ class ReportController extends BaseApiController
         $reportId = $this->reportModel->insert($reportData);
 
         if (!$reportId) {
-            return $this->respondError('שגיאה ביצירת הדוח', 500);
+            return $this->respondError('Failed to create the report', 500);
         }
 
         return $this->respondSuccess([
             'report_id' => $reportId,
             'uuid' => $data['uuid']
-        ], 'הדוח נוצר בהצלחה');
+        ], 'Report created successfully');
     }
 
     // עדכון דוח - תומך ב-ID מספרי או UUID
@@ -313,13 +315,13 @@ class ReportController extends BaseApiController
         $user = $this->checkToken();
         if (!$user) return $this->respondError('Unauthorized', 401);
         if (!$this->userHasPermission($user, Permissions::EDIT_REPORTS)) {
-            return $this->respondForbidden('אין לך הרשאה לערוך דוחות');
+            return $this->respondForbidden('You do not have permission to edit reports');
         }
 
         // טעינת הדוח מסוננת לפי הרשאות (בעלים/מנהל או הדוח של המשתמש עצמו)
         $report = $this->loadReportScoped($user, $idOrUuid);
 
-        if (!$report) return $this->respondError('דוח לא נמצא', 404);
+        if (!$report) return $this->respondError('Report not found', 404);
 
         // משתמשים ב-ID המספרי לעדכון
         $reportId = $report['id'];
@@ -328,11 +330,11 @@ class ReportController extends BaseApiController
 
         // Validation
         if (isset($data['title']) && empty($data['title'])) {
-            return $this->respondError('כותרת הדוח היא שדה חובה', 400);
+            return $this->respondError('Report title is required', 400);
         }
 
         if (isset($data['file_name']) && empty($data['file_name'])) {
-            return $this->respondError('שם הקובץ הוא שדה חובה', 400);
+            return $this->respondError('File name is required', 400);
         }
 
         // Prepare data for update
@@ -342,6 +344,7 @@ class ReportController extends BaseApiController
             'title',
             'file_name',
             'client_name',
+            'claim_number',
             'phone',
             'purpose',
             'address',
@@ -356,6 +359,7 @@ class ReportController extends BaseApiController
             'structure_image',
             'documents_reviewed',
             'notes',
+            'conclusions',
             'client_signature',
             'status'
         ];
@@ -371,7 +375,7 @@ class ReportController extends BaseApiController
 
         $this->reportModel->update($reportId, $updateData);
 
-        return $this->respondSuccess(['report_id' => $reportId], 'דוח עודכן בהצלחה');
+        return $this->respondSuccess(['report_id' => $reportId], 'Report updated successfully');
     }
 
     /**
@@ -383,18 +387,18 @@ class ReportController extends BaseApiController
         $user = $this->checkToken();
         if (!$user) return $this->respondError('Unauthorized', 401);
         if (!$this->userHasPermission($user, Permissions::DUPLICATE_REPORTS)) {
-            return $this->respondForbidden('אין לך הרשאה לשכפל דוחות');
+            return $this->respondForbidden('You do not have permission to duplicate reports');
         }
 
         // טעינת הדוח המקורי (מסונן לפי הרשאות)
         $originalReport = $this->loadReportScoped($user, $idOrUuid);
 
         if (!$originalReport) {
-            return $this->respondError('דוח לא נמצא', 404);
+            return $this->respondError('Report not found', 404);
         }
 
         $data = $this->request->getJSON(true) ?? [];
-        $newTitle = $data['new_title'] ?? ($originalReport['title'] . ' - עותק');
+        $newTitle = $data['new_title'] ?? ($originalReport['title'] . ' - Copy');
 
         try {
             $result = (new ReportCloneService())->cloneReport(
@@ -408,10 +412,10 @@ class ReportController extends BaseApiController
                 ]
             );
 
-            return $this->respondSuccess($result, 'הדוח שוכפל בהצלחה');
+            return $this->respondSuccess($result, 'Report duplicated successfully');
         } catch (\Throwable $e) {
             log_message('error', 'Error duplicating report: ' . $e->getMessage());
-            return $this->respondError('שגיאה בשכפול הדוח: ' . $e->getMessage(), 500);
+            return $this->respondError('Failed to duplicate the report: ' . $e->getMessage(), 500);
         }
     }
 
@@ -428,10 +432,10 @@ class ReportController extends BaseApiController
         // טעינת הדוח מסוננת לפי הרשאות
         $report = $this->loadReportScoped($user, $idOrUuid);
 
-        if (!$report) return $this->respondError('דוח לא נמצא', 404);
+        if (!$report) return $this->respondError('Report not found', 404);
 
         $this->reportModel->delete($report['id']);
 
-        return $this->respondSuccess(null, 'דוח נמחק בהצלחה');
+        return $this->respondSuccess(null, 'Report deleted successfully');
     }
 }

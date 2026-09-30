@@ -459,6 +459,7 @@ $routes->group('api', ['namespace' => 'App\Controllers\Api', 'filter' => 'cors:a
     $routes->post('quotes/(:segment)/share', 'QuotesController::share/$1');
     $routes->post('quotes/(:segment)/send-email', 'QuotesController::sendEmail/$1');
     $routes->post('quotes/(:segment)/pdf', 'QuotesController::generatePdf/$1');
+    $routes->get('quotes/(:segment)/pdf', 'QuotesController::viewPdf/$1');
     $routes->get('quotes/(:segment)/excel', 'QuotesController::excel/$1');
     $routes->get('quotes/(:segment)/document', 'QuotesController::document/$1');
     $routes->post('quotes/(:segment)/invoice', 'QuotesController::convertToInvoice/$1');

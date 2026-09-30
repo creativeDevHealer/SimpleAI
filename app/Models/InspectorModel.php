@@ -43,8 +43,8 @@ class InspectorModel extends Model
 
     protected $validationMessages = [
         'name' => [
-            'required' => 'שם הבודק הוא שדה חובה',
-            'min_length' => 'שם הבודק חייב להכיל לפחות 2 תווים',
+            'required' => 'Inspector name is required',
+            'min_length' => 'Inspector name must contain at least 2 characters',
         ],
     ];
 

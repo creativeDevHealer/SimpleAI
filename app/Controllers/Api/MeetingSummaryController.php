@@ -62,7 +62,7 @@ class MeetingSummaryController extends BaseApiController
         $userData = $this->checkToken();
         if (!$userData) return $this->respondUnauthorized();
         if (!$this->userHasPermission($userData, Permissions::CREATE_REPORTS)) {
-            return $this->respondForbidden('אין לך הרשאה ליצור דוחות');
+            return $this->respondForbidden('You do not have permission to create reports');
         }
 
         $data = $this->request->getJSON(true) ?? $this->request->getPost();
@@ -112,7 +112,7 @@ class MeetingSummaryController extends BaseApiController
             'id'     => $reportId,
             'uuid'   => $uuid,
             'report' => $report,
-        ], 'סיכום פגישה נוצר בהצלחה');
+        ], 'Meeting summary created successfully');
     }
 
     /**
@@ -125,7 +125,7 @@ class MeetingSummaryController extends BaseApiController
 
         $report = $this->reportModel->where('uuid', $uuid)->first();
         if (!$report) {
-            return $this->respondError('סיכום פגישה לא נמצא', 404);
+            return $this->respondError('Meeting summary not found', 404);
         }
 
         return $this->respondSuccess($report);
@@ -141,7 +141,7 @@ class MeetingSummaryController extends BaseApiController
 
         $report = $this->reportModel->where('uuid', $uuid)->first();
         if (!$report) {
-            return $this->respondError('סיכום פגישה לא נמצא', 404);
+            return $this->respondError('Meeting summary not found', 404);
         }
 
         $notes = $this->noteModel
@@ -163,12 +163,12 @@ class MeetingSummaryController extends BaseApiController
         $userData = $this->checkToken();
         if (!$userData) return $this->respondUnauthorized();
         if (!$this->userHasPermission($userData, Permissions::EDIT_REPORTS)) {
-            return $this->respondForbidden('אין לך הרשאה לערוך דוחות');
+            return $this->respondForbidden('You do not have permission to edit reports');
         }
 
         $report = $this->reportModel->where('uuid', $uuid)->first();
         if (!$report) {
-            return $this->respondError('סיכום פגישה לא נמצא', 404);
+            return $this->respondError('Meeting summary not found', 404);
         }
 
         $data = $this->request->getJSON(true) ?? $this->request->getPost();
@@ -213,7 +213,7 @@ class MeetingSummaryController extends BaseApiController
         }
 
         $updated = $this->reportModel->find($report['id']);
-        return $this->respondSuccess($updated, 'סיכום פגישה עודכן בהצלחה');
+        return $this->respondSuccess($updated, 'Meeting summary updated successfully');
     }
 
     /**
@@ -224,16 +224,16 @@ class MeetingSummaryController extends BaseApiController
         $userData = $this->checkToken();
         if (!$userData) return $this->respondUnauthorized();
         if (!$this->userHasPermission($userData, Permissions::DELETE_REPORTS)) {
-            return $this->respondForbidden('אין לך הרשאה למחוק דוחות');
+            return $this->respondForbidden('You do not have permission to delete reports');
         }
 
         $report = $this->reportModel->where('uuid', $uuid)->first();
         if (!$report) {
-            return $this->respondError('סיכום פגישה לא נמצא', 404);
+            return $this->respondError('Meeting summary not found', 404);
         }
 
         $this->reportModel->delete($report['id']);
-        return $this->respondSuccess(null, 'סיכום פגישה נמחק בהצלחה');
+        return $this->respondSuccess(null, 'Meeting summary deleted successfully');
     }
 
     /**
@@ -246,7 +246,7 @@ class MeetingSummaryController extends BaseApiController
 
         $report = $this->reportModel->where('uuid', $uuid)->first();
         if (!$report) {
-            return $this->respondError('סיכום פגישה לא נמצא', 404);
+            return $this->respondError('Meeting summary not found', 404);
         }
 
         $userId         = $userData->user_id;
@@ -259,19 +259,19 @@ class MeetingSummaryController extends BaseApiController
             $quotaCheck = $this->pdfQuotaService->canOrganizationGeneratePdf($organizationId, $userId);
 
             if (!$quotaCheck['allowed']) {
-                $errorMessage = 'חריגה ממכסת הפקת PDF חודשית';
+                $errorMessage = 'Monthly PDF generation quota exceeded';
                 $errorCode    = 'quota_exceeded';
 
                 if (
                     strpos($quotaCheck['reason'], 'no active subscription') !== false ||
                     strpos($quotaCheck['reason'], 'No active subscription') !== false
                 ) {
-                    $errorMessage = 'אין מנוי פעיל. יש לרכוש מנוי כדי להפיק דוחות PDF';
+                    $errorMessage = 'No active subscription. A subscription is required to generate PDF reports';
                     $errorCode    = 'no_active_subscription';
                 } elseif (strpos($quotaCheck['reason'], 'exceeded') !== false) {
                     $used         = $quotaCheck['used'] ?? 0;
                     $limit        = $quotaCheck['limit'] ?? 0;
-                    $errorMessage = "מכסת הפקת המסמכים החודשית נגמרה. השתמשת ב-{$used} מתוך {$limit} דוחות";
+                    $errorMessage = "You have used up your monthly document quota. You have used {$used} of {$limit} reports";
                 }
 
                 return $this->respond([
@@ -346,7 +346,7 @@ class MeetingSummaryController extends BaseApiController
         $pdfContent = $this->generatePdfFromHtml($html, $reportData);
 
         if (!$pdfContent) {
-            return $this->respondError('שגיאה ביצירת PDF', 500);
+            return $this->respondError('Failed to generate the PDF', 500);
         }
 
         $relativePath = 'uploads/pdfs-meeting-summary/' . $organizationId . '/' . $userId . '/' . $uuid;
@@ -418,7 +418,7 @@ class MeetingSummaryController extends BaseApiController
             'file_size' => strlen($pdfContent),
             'quota'     => $quotaInfo,
             'pdf_usage' => $pdfUsageData,
-        ], 'PDF סיכום פגישה נוצר בהצלחה');
+        ], 'Meeting summary PDF generated successfully');
     }
 
     /**
@@ -428,7 +428,7 @@ class MeetingSummaryController extends BaseApiController
     {
         $report = $this->reportModel->where('uuid', $uuid)->first();
         if (!$report) {
-            return $this->respond(['status' => false, 'message' => 'לא נמצא'], 404);
+            return $this->respond(['status' => false, 'message' => 'Not found'], 404);
         }
 
         $organizationId = $report['organization_id'] ?? 'default';
@@ -436,12 +436,12 @@ class MeetingSummaryController extends BaseApiController
         $pdfDir         = FCPATH . 'uploads/pdfs-meeting-summary/' . $organizationId . '/' . $userId . '/' . $uuid;
 
         if (!is_dir($pdfDir)) {
-            return $this->respond(['status' => false, 'message' => 'PDF לא נמצא'], 404);
+            return $this->respond(['status' => false, 'message' => 'PDF not found'], 404);
         }
 
         $files = glob($pdfDir . '/*.pdf');
         if (empty($files)) {
-            return $this->respond(['status' => false, 'message' => 'PDF לא נמצא'], 404);
+            return $this->respond(['status' => false, 'message' => 'PDF not found'], 404);
         }
 
         usort($files, fn($a, $b) => filemtime($b) - filemtime($a));
@@ -461,12 +461,12 @@ class MeetingSummaryController extends BaseApiController
         $userData = $this->checkToken();
         if (!$userData) return $this->respondUnauthorized();
         if (!$this->userHasPermission($userData, Permissions::DUPLICATE_REPORTS)) {
-            return $this->respondForbidden('אין לך הרשאה לשכפל דוחות');
+            return $this->respondForbidden('You do not have permission to duplicate reports');
         }
 
         $original = $this->reportModel->where('uuid', $uuid)->first();
         if (!$original) {
-            return $this->respondError('סיכום פגישה לא נמצא', 404);
+            return $this->respondError('Meeting summary not found', 404);
         }
 
         $db = \Config\Database::connect();
@@ -474,13 +474,13 @@ class MeetingSummaryController extends BaseApiController
 
         try {
             $newUuid     = \Ramsey\Uuid\Uuid::uuid4()->toString();
-            $newTitle    = ($original['project_name'] ?? 'סיכום פגישה') . ' - עותק';
+            $newTitle    = ($original['project_name'] ?? 'Meeting Summary') . ' - Copy';
 
             $origFileName = $original['file_name'] ?? '';
             $dotPos       = strrpos($origFileName, '.');
             $newFileName  = $dotPos !== false
-                ? substr($origFileName, 0, $dotPos) . ' - העתק' . substr($origFileName, $dotPos)
-                : $origFileName . ' - העתק';
+                ? substr($origFileName, 0, $dotPos) . ' - Copy' . substr($origFileName, $dotPos)
+                : $origFileName . ' - Copy';
 
             $newReportData = [
                 'uuid'                 => $newUuid,
@@ -523,11 +523,11 @@ class MeetingSummaryController extends BaseApiController
             return $this->respondSuccess([
                 'id'   => $newId,
                 'uuid' => $newUuid,
-            ], 'סיכום פגישה שוכפל בהצלחה');
+            ], 'Meeting summary duplicated successfully');
         } catch (\Exception $e) {
             $db->transRollback();
             log_message('error', 'Error duplicating meeting summary: ' . $e->getMessage());
-            return $this->respondError('שגיאה בשכפול סיכום הפגישה: ' . $e->getMessage(), 500);
+            return $this->respondError('Failed to duplicate the meeting summary: ' . $e->getMessage(), 500);
         }
     }
 
@@ -537,7 +537,7 @@ class MeetingSummaryController extends BaseApiController
     private function sendMeetingSummaryEmailAsync(string $email, string $firstName, string $filePath, string $fileName, array $report): void
     {
         try {
-            $reportTitle = $report['project_name'] ?? 'סיכום פגישה';
+            $reportTitle = $report['project_name'] ?? 'Meeting Summary';
             $reportDate  = !empty($report['meeting_date'])
                 ? date('d/m/Y', strtotime($report['meeting_date']))
                 : date('d/m/Y');

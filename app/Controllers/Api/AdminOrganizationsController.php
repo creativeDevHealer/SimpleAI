@@ -75,22 +75,22 @@ class AdminOrganizationsController extends BaseApiController
 
         $organization = $this->organizationModel->find((int) $id);
         if (!$organization) {
-            return $this->respondError('ארגון לא נמצא', 404);
+            return $this->respondError('Organization not found', 404);
         }
 
         $data = $this->request->getJSON(true) ?? [];
         $color = strtolower(trim((string) ($data['report_border_color'] ?? '')));
         if (!in_array($color, self::REPORT_BORDER_COLORS, true)) {
-            return $this->respondError('צבע גבולות לא תקין', 422);
+            return $this->respondError('Invalid border color', 422);
         }
 
         if (!$this->organizationModel->update((int) $id, ['report_border_color' => $color])) {
-            return $this->respondError('עדכון צבע הגבולות נכשל', 500);
+            return $this->respondError('Failed to update the border color', 500);
         }
 
         return $this->respondSuccess([
             'id'                  => (int) $id,
             'report_border_color' => $color,
-        ], 'צבע גבולות הדוחות עודכן בהצלחה');
+        ], 'Report border color updated successfully');
     }
 }

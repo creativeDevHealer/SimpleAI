@@ -10,6 +10,8 @@ use Config\Services;
 
 class JwtAuth implements FilterInterface
 {
+    use BrowserViewToken;
+
     public function before(RequestInterface $request, $arguments = null)
     {
 
@@ -71,16 +73,6 @@ class JwtAuth implements FilterInterface
                 ->setJSON(['error' => 'Invalid or expired token'])
                 ->setStatusCode(401);
         }
-    }
-
-    private function browserViewToken(RequestInterface $request, string $path): ?string
-    {
-        $isFolderFileView = strtoupper($request->getMethod()) === 'GET'
-            && preg_match('#(?:^|/)api/folder-files/[0-9a-f-]{36}$#i', trim($path, '/')) === 1;
-        if (!$isFolderFileView || !method_exists($request, 'getGet')) return null;
-
-        $token = trim((string) $request->getGet('token'));
-        return $token !== '' ? $token : null;
     }
 
     public function after(RequestInterface $request, ResponseInterface $response, $arguments = null) {}

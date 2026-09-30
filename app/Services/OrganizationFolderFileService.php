@@ -62,35 +62,96 @@ class OrganizationFolderFileService
         $this->assertFolder($organizationId, $folderUuid);
         $this->assertValidPdf($file);
 
-        $uuid = Uuid::uuid4()->toString();
-        $storageName = $uuid . '.pdf';
-        $directory = $this->organizationDirectory($organizationId);
-        if (!is_dir($directory) && !mkdir($directory, 0750, true) && !is_dir($directory)) {
-            throw new RuntimeException('Could not create PDF storage directory');
-        }
+        $storageName = Uuid::uuid4()->toString() . '.pdf';
+        $directory = $this->requiredOrganizationDirectory($organizationId);
 
         $file->move($directory, $storageName);
-        $now = date('Y-m-d H:i:s');
-        $inserted = $this->db->table('organization_folder_files')->insert([
-            'uuid' => $uuid,
-            'organization_id' => $organizationId,
-            'folder_uuid' => $folderUuid,
-            'original_name' => $this->safeDisplayName($file->getClientName()),
-            'storage_name' => $storageName,
-            'mime_type' => 'application/pdf',
-            'file_size' => $file->getSize(),
-            'created_by' => $userId,
-            'created_at' => $now,
-            'updated_at' => $now,
-            'deleted_at' => null,
-        ]);
 
-        if (!$inserted) {
+        try {
+            return $this->persistFileRow(
+                $organizationId,
+                $userId,
+                $folderUuid,
+                $storageName,
+                (string) $file->getClientName(),
+                (int) $file->getSize()
+            );
+        } catch (RuntimeException $exception) {
             @unlink($directory . DIRECTORY_SEPARATOR . $storageName);
-            throw new RuntimeException('Could not save PDF metadata');
+            throw $exception;
+        }
+    }
+
+    /**
+     * Files a PDF this application generated (a quote document, for example) in
+     * a folder, so it is listed and served exactly like an uploaded PDF.
+     *
+     * `$storageName` belongs to the source document and must stay the same for
+     * it: regenerating the document then replaces the same stored file and
+     * updates the same row instead of adding a duplicate.
+     */
+    public function storeGeneratedPdf(
+        int $organizationId,
+        int $userId,
+        string $folderUuid,
+        string $sourcePath,
+        string $storageName,
+        string $displayName
+    ): array {
+        $this->assertFolder($organizationId, $folderUuid);
+        $storageName = basename($storageName);
+        $this->assertStoredPdf($sourcePath, $storageName);
+
+        $targetPath = $this->filePath($organizationId, $storageName);
+        $this->requiredOrganizationDirectory($organizationId);
+        if (
+            realpath($sourcePath) !== realpath($targetPath)
+            && !@copy($sourcePath, $targetPath)
+        ) {
+            throw new RuntimeException('Could not store the generated PDF');
         }
 
-        return $this->requiredFile($organizationId, $uuid);
+        return $this->persistFileRow(
+            $organizationId,
+            $userId,
+            $folderUuid,
+            $storageName,
+            $displayName,
+            (int) filesize($targetPath),
+            $this->findGeneratedFile($organizationId, $storageName)
+        );
+    }
+
+    /**
+     * The row of an earlier generated PDF, including one that was deleted: the
+     * stored file is addressed by name, so a new row for the same name would
+     * leave two records pointing at the same file.
+     */
+    public function findGeneratedFile(int $organizationId, string $storageName): ?array
+    {
+        return $this->db->table('organization_folder_files')
+            ->where('organization_id', $organizationId)
+            ->where('storage_name', basename($storageName))
+            ->orderBy('id', 'DESC')
+            ->get()
+            ->getRowArray();
+    }
+
+    /**
+     * Stops listing a generated PDF (its document left every folder) while
+     * keeping the stored file, which the document itself still serves.
+     */
+    public function forgetGeneratedFile(int $organizationId, string $storageName): void
+    {
+        $file = $this->findGeneratedFile($organizationId, $storageName);
+        if (!$file || $file['deleted_at'] !== null) {
+            return;
+        }
+
+        $now = date('Y-m-d H:i:s');
+        $this->db->table('organization_folder_files')
+            ->where('id', $file['id'])
+            ->update(['deleted_at' => $now, 'updated_at' => $now]);
     }
 
     public function move(int $organizationId, string $fileUuid, string $folderUuid): array
@@ -158,12 +219,83 @@ class OrganizationFolderFileService
 
     public function readablePath(int $organizationId, array $file): string
     {
+        return $this->readableStoragePath($organizationId, (string) $file['storage_name']);
+    }
+
+    /** Readable path of a stored file, addressed by its storage name. */
+    public function readableStoragePath(int $organizationId, string $storageName): string
+    {
         $directory = realpath($this->organizationDirectory($organizationId));
-        $path = realpath($this->filePath($organizationId, (string) $file['storage_name']));
+        $path = realpath($this->filePath($organizationId, $storageName));
         if (!$directory || !$path || !str_starts_with($path, $directory . DIRECTORY_SEPARATOR)) {
             throw new DomainException('PDF file not found');
         }
         return $path;
+    }
+
+    /** Where a stored file lives, whether or not it exists yet. */
+    public function storagePath(int $organizationId, string $storageName): string
+    {
+        return $this->filePath($organizationId, $storageName);
+    }
+
+    /** Creates the private storage directory of an organization on demand. */
+    public function requiredOrganizationDirectory(int $organizationId): string
+    {
+        $directory = $this->organizationDirectory($organizationId);
+        if (!is_dir($directory) && !mkdir($directory, 0750, true) && !is_dir($directory)) {
+            throw new RuntimeException('Could not create PDF storage directory');
+        }
+        return $directory;
+    }
+
+    private function persistFileRow(
+        int $organizationId,
+        int $userId,
+        string $folderUuid,
+        string $storageName,
+        string $displayName,
+        int $fileSize,
+        ?array $existing = null
+    ): array {
+        $now = date('Y-m-d H:i:s');
+        $row = [
+            'folder_uuid' => $folderUuid,
+            'original_name' => $this->safeDisplayName($displayName),
+            'storage_name' => $storageName,
+            'mime_type' => 'application/pdf',
+            'file_size' => $fileSize,
+            'updated_at' => $now,
+            'deleted_at' => null,
+        ];
+
+        if ($existing) {
+            $this->db->table('organization_folder_files')
+                ->where('id', $existing['id'])
+                ->update($row);
+            return $this->requiredFile($organizationId, (string) $existing['uuid']);
+        }
+
+        $uuid = Uuid::uuid4()->toString();
+        $inserted = $this->db->table('organization_folder_files')->insert(array_merge($row, [
+            'uuid' => $uuid,
+            'organization_id' => $organizationId,
+            'created_by' => $userId,
+            'created_at' => $now,
+        ]));
+        if (!$inserted) {
+            throw new RuntimeException('Could not save PDF metadata');
+        }
+
+        return $this->requiredFile($organizationId, $uuid);
+    }
+
+    private function assertStoredPdf(string $path, string $name): void
+    {
+        if (!is_file($path)) {
+            throw new DomainException('A valid PDF file is required');
+        }
+        $this->assertValidPdfPayload($path, $name, 'application/pdf', (int) filesize($path));
     }
 
     private function assertFolder(int $organizationId, string $folderUuid): void

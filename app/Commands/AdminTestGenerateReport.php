@@ -45,8 +45,8 @@ class AdminTestGenerateReport extends BaseCommand
         $reportUuid  = $data['reportUuid'] ?? null;
         $email       = $data['email'] ?? null;
         $userName    = $data['userName'] ?? '';
-        $reportTitle = $data['reportTitle'] ?? 'דוח';
-        $subject     = $data['subject'] ?? ('בדיקת דוח (טסט) - ' . $reportTitle);
+        $reportTitle = $data['reportTitle'] ?? 'Report';
+        $subject     = $data['subject'] ?? ('Report test - ' . $reportTitle);
         $baseUrl     = filter_var($environmentBaseUrl ?: ($data['baseUrl'] ?? null), FILTER_VALIDATE_URL);
 
         if (!$reportUuid || !$email) {

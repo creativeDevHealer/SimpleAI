@@ -689,6 +689,26 @@ class OrganizationFolderService
             $folderUuid,
             $now
         );
+
+        // A quote keeps its generated PDF in the folder area as well, so the
+        // stored file has to follow the quote when it is filed or moved.
+        if ($documentType === QuoteFolderService::DOCUMENT_TYPE) {
+            try {
+                (new QuoteFolderService($this->db))->onFolderAssigned(
+                    $organizationId,
+                    $documentUuid,
+                    $folderUuid,
+                    $userId
+                );
+            } catch (Throwable $exception) {
+                log_message(
+                    'error',
+                    '[OrganizationFolderService] Could not move the PDF of quote '
+                        . $documentUuid . ': ' . $exception->getMessage()
+                );
+            }
+        }
+
         $snapshot = [
             'document_type' => $documentType,
             'document_uuid' => $documentUuid,

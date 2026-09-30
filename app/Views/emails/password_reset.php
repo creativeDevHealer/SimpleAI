@@ -110,13 +110,13 @@
 <body>
     <div class="container">
         <div class="header">
-            <img src="<?= base_url('assets/email/logo.png') ?>" alt="SimpleAI Logo" style="max-width: 120px; height: auto;">
-            <h1>SimpleAI</h1>
+            <img src="<?= base_url('assets/email/logo.png') ?>" alt="inspectoAI Logo" style="max-width: 120px; height: auto;">
+            <h1>inspectoAI</h1>
             <p>A smart system for managing reports</p>
         </div>
         <div class="content">
             <p>Hello <?= esc($userName) ?>,</p>
-            <p>We received a request to reset your SimpleAI password.</p>
+            <p>We received a request to reset your inspectoAI password.</p>
             <p>Use this code to confirm it's you:</p>
 
             <div class="code-container">
@@ -133,7 +133,7 @@
         </div>
         <div class="footer">
             <p>This email was sent automatically. Please don't reply to it.</p>
-            <p>&copy; <?= date('Y') ?> SimpleAI. All rights reserved.</p>
+            <p>&copy; <?= date('Y') ?> inspectoAI. All rights reserved.</p>
         </div>
     </div>
 </body>

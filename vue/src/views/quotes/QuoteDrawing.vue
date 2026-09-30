@@ -13,6 +13,9 @@
             <div class="qd-actions">
                 <v-btn icon size="small" variant="text" :disabled="!undoStack.length || readonly" :title="$t('quotes.drawing.undo')" @click="undo"><v-icon>mdi-undo</v-icon></v-btn>
                 <v-btn icon size="small" variant="text" :disabled="!redoStack.length || readonly" :title="$t('quotes.drawing.redo')" @click="redo"><v-icon>mdi-redo</v-icon></v-btn>
+                <v-btn icon size="small" variant="text" color="error" :disabled="!selected || readonly"
+                    :title="$t('quotes.drawing.deleteElement')" :aria-label="$t('quotes.drawing.deleteElement')"
+                    @click="deleteSelected"><v-icon>mdi-delete-outline</v-icon></v-btn>
                 <v-btn size="small" variant="tonal" class="qd-units" :title="$t('quotes.drawing.units')" @click="toggleUnits">
                     {{ drawing.unitSystem === 'metric' ? 'm' : 'ft' }}
                 </v-btn>
@@ -97,6 +100,20 @@
             </v-card>
         </v-dialog>
 
+        <!-- Deleting an element. window.confirm is unreliable inside the app's
+             WebView, so the confirmation is an in-app dialog. -->
+        <v-dialog v-model="confirmDel.open" max-width="380" :retain-focus="false">
+            <v-card>
+                <v-card-title>{{ $t('quotes.drawing.confirmDeleteTitle') }}</v-card-title>
+                <v-card-text>{{ $t('quotes.drawing.confirmDeleteRoom') }}</v-card-text>
+                <v-card-actions>
+                    <v-spacer />
+                    <v-btn variant="text" @click="confirmDel.open = false">{{ $t('common.cancel') }}</v-btn>
+                    <v-btn color="error" variant="flat" @click="confirmDeleteElement">{{ $t('common.delete') }}</v-btn>
+                </v-card-actions>
+            </v-card>
+        </v-dialog>
+
         <QuoteBottomNav v-if="store.quote" :quote-uuid="quoteUuid" active="drawing" :bottom-inset="bottomInset"
             :missing-count="store.liveTotals.missing_count" :out-of-date="store.drawingOutOfDate" />
     </div>
@@ -151,6 +168,7 @@ const redoStack = ref([])
 const liveDrawing = ref(null)
 const isWide = ref(typeof window !== 'undefined' && window.innerWidth >= 960)
 const note = reactive({ open: false, id: null, text: '', at: null })
+const confirmDel = reactive({ open: false, id: null })
 
 const readonly = computed(() => !store.canEdit)
 const drawing = computed(() => liveDrawing.value || store.drawing || { version: 1, unitSystem: 'imperial', elements: [], notes: [], meta: {} })
@@ -217,10 +235,29 @@ const cleanUndefined = (obj) => Object.fromEntries(Object.entries(obj).filter(([
 
 function deleteSelected() {
     const el = selected.value
-    if (!el) return
-    if (el.type === 'room' && !window.confirm(t('quotes.drawing.confirmDeleteRoom'))) return
-    commit({ ...drawing.value, elements: removeElement(drawing.value.elements, el.id) })
-    selectedId.value = null
+    if (!el || readonly.value) return
+    // Deleting a room takes its walls, floor, ceiling and openings with it, so
+    // that one asks first.
+    if (el.type === 'room') {
+        confirmDel.id = el.id
+        confirmDel.open = true
+        return
+    }
+    removeById(el.id)
+}
+
+function removeById(id) {
+    if (readonly.value || !id) return
+    if (!drawing.value.elements.some((e) => e.id === id)) return
+    commit({ ...drawing.value, elements: removeElement(drawing.value.elements, id) })
+    if (selectedId.value === id) selectedId.value = null
+}
+
+function confirmDeleteElement() {
+    const id = confirmDel.id
+    confirmDel.open = false
+    confirmDel.id = null
+    removeById(id)
 }
 
 function undo() {
@@ -331,6 +368,7 @@ function showElement(id) {
 
 function onKey(ev) {
     if (['INPUT', 'TEXTAREA', 'SELECT'].includes(ev.target?.tagName) || ev.target?.isContentEditable) return
+    if (confirmDel.open || note.open) return
     if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'z') {
         ev.preventDefault()
         ev.shiftKey ? redo() : undo()

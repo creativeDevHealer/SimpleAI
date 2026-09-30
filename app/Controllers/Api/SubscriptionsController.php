@@ -49,7 +49,7 @@ class SubscriptionsController extends BaseApiController
                 return $this->fail('Unauthorized', 401);
             }
             if (!$this->userHasPermission($userData, Permissions::VIEW_SUBSCRIPTION)) {
-                return $this->failForbidden('אין לך הרשאה לצפות בפרטי המנוי');
+                return $this->failForbidden('You do not have permission to view the subscription details');
             }
             $userId = $userData->user_id;
 
@@ -260,7 +260,7 @@ class SubscriptionsController extends BaseApiController
 
             // Billing/invoices are an organization-owner concern only.
             if (!$this->isOrganizationOwner($userData)) {
-                return $this->failForbidden('אין לך הרשאה לצפות בחשבוניות');
+                return $this->failForbidden('You do not have permission to view invoices');
             }
             $userId = $userData->user_id;
 
@@ -305,7 +305,7 @@ class SubscriptionsController extends BaseApiController
                 return $this->fail('Unauthorized', 401);
             }
             if (!$this->isOrganizationOwner($userData)) {
-                return $this->failForbidden('רק בעל הארגון יכול לבטל את המנוי');
+                return $this->failForbidden('Only the organization owner can cancel the subscription');
             }
             $userId = $userData->user_id;
 
@@ -373,7 +373,7 @@ class SubscriptionsController extends BaseApiController
                 return $this->fail('Unauthorized', 401);
             }
             if (!$this->isOrganizationOwner($userData)) {
-                return $this->failForbidden('רק בעל הארגון יכול לחדש את המנוי');
+                return $this->failForbidden('Only the organization owner can renew the subscription');
             }
             $userId = $userData->user_id;
 
@@ -427,7 +427,7 @@ class SubscriptionsController extends BaseApiController
                 return $this->fail('Unauthorized', 401);
             }
             if (!$this->isOrganizationOwner($userData)) {
-                return $this->failForbidden('רק בעל הארגון יכול לעדכן אמצעי תשלום');
+                return $this->failForbidden('Only the organization owner can update the payment method');
             }
             $userId = $userData->user_id;
 
@@ -532,7 +532,7 @@ class SubscriptionsController extends BaseApiController
                 $plans[$p['id']] = $p['name'];
             }
             foreach ($subscriptions as &$sub) {
-                $sub['plan_name'] = $plans[$sub['plan_id']] ?? 'לא ידוע';
+                $sub['plan_name'] = $plans[$sub['plan_id']] ?? 'Unknown';
             }
 
             // Filter to one (latest) subscription per organization
@@ -552,7 +552,7 @@ class SubscriptionsController extends BaseApiController
             return $this->respondSuccess($subscriptions);
         } catch (\Exception $e) {
             log_message('error', 'Failed to list subscriptions: ' . $e->getMessage());
-            return $this->respondError('שגיאה בטעינת המנויים', 500);
+            return $this->respondError('Failed to load subscriptions', 500);
         }
     }
 
@@ -567,7 +567,7 @@ class SubscriptionsController extends BaseApiController
 
         $subscription = $this->subscriptionModel->withDeleted()->find($id);
         if (!$subscription) {
-            return $this->respondError('מנוי לא נמצא', 404);
+            return $this->respondError('Subscription not found', 404);
         }
 
         try {
@@ -582,7 +582,7 @@ class SubscriptionsController extends BaseApiController
             return $this->respondSuccess($history);
         } catch (\Exception $e) {
             log_message('error', 'Failed to get org history: ' . $e->getMessage());
-            return $this->respondError('שגיאה בטעינת ההיסטוריה', 500);
+            return $this->respondError('Failed to load the history', 500);
         }
     }
 
@@ -601,7 +601,7 @@ class SubscriptionsController extends BaseApiController
             $required = ['organization_id', 'plan_id', 'status', 'billing_cycle'];
             foreach ($required as $field) {
                 if (empty($data[$field])) {
-                    return $this->respondError("שדה חובה חסר: {$field}", 400);
+                    return $this->respondError("Missing required field: {$field}", 400);
                 }
             }
 
@@ -621,10 +621,10 @@ class SubscriptionsController extends BaseApiController
             $newId = $this->subscriptionModel->getInsertID();
             $subscription = $this->subscriptionModel->find($newId);
 
-            return $this->respondSuccess($subscription, 'מנוי נוצר בהצלחה', 201);
+            return $this->respondSuccess($subscription, 'Subscription created successfully', 201);
         } catch (\Exception $e) {
             log_message('error', 'Failed to create subscription: ' . $e->getMessage());
-            return $this->respondError('שגיאה ביצירת המנוי', 500);
+            return $this->respondError('Failed to create the subscription', 500);
         }
     }
 
@@ -639,7 +639,7 @@ class SubscriptionsController extends BaseApiController
 
         $subscription = $this->subscriptionModel->find($id);
         if (!$subscription) {
-            return $this->respondError('מנוי לא נמצא', 404);
+            return $this->respondError('Subscription not found', 404);
         }
 
         try {
@@ -654,16 +654,16 @@ class SubscriptionsController extends BaseApiController
             }
 
             if (empty($updateData)) {
-                return $this->respondError('אין נתונים לעדכון', 400);
+                return $this->respondError('No data to update', 400);
             }
 
             $updateData['updated_at'] = date('Y-m-d H:i:s');
             $this->subscriptionModel->update($id, $updateData);
 
-            return $this->respondSuccess($this->subscriptionModel->find($id), 'מנוי עודכן בהצלחה');
+            return $this->respondSuccess($this->subscriptionModel->find($id), 'Subscription updated successfully');
         } catch (\Exception $e) {
             log_message('error', 'Failed to update subscription: ' . $e->getMessage());
-            return $this->respondError('שגיאה בעדכון המנוי', 500);
+            return $this->respondError('Failed to update the subscription', 500);
         }
     }
 
@@ -678,15 +678,15 @@ class SubscriptionsController extends BaseApiController
 
         $subscription = $this->subscriptionModel->find($id);
         if (!$subscription) {
-            return $this->respondError('מנוי לא נמצא', 404);
+            return $this->respondError('Subscription not found', 404);
         }
 
         try {
             $this->subscriptionModel->delete($id);
-            return $this->respondSuccess(null, 'מנוי נמחק בהצלחה');
+            return $this->respondSuccess(null, 'Subscription deleted successfully');
         } catch (\Exception $e) {
             log_message('error', 'Failed to delete subscription: ' . $e->getMessage());
-            return $this->respondError('שגיאה במחיקת המנוי', 500);
+            return $this->respondError('Failed to delete the subscription', 500);
         }
     }
 
@@ -701,7 +701,7 @@ class SubscriptionsController extends BaseApiController
 
         $subscription = $this->subscriptionModel->find($id);
         if (!$subscription) {
-            return $this->respondError('מנוי לא נמצא', 404);
+            return $this->respondError('Subscription not found', 404);
         }
 
         return $this->respondSuccess([
@@ -741,7 +741,7 @@ class SubscriptionsController extends BaseApiController
             return $this->respondSuccess($subscription);
         } catch (\Exception $e) {
             log_message('error', 'Failed to get self subscription: ' . $e->getMessage());
-            return $this->respondError('שגיאה בטעינת המנוי', 500);
+            return $this->respondError('Failed to load the subscription', 500);
         }
     }
 
@@ -776,7 +776,7 @@ class SubscriptionsController extends BaseApiController
             $formatted = array_map(function ($row) {
                 return [
                     'id'               => $row['id'],
-                    'plan_name'        => $row['plan_name'] ?? 'לא ידוע',
+                    'plan_name'        => $row['plan_name'] ?? 'Unknown',
                     'plan_slug'        => $row['plan_slug'] ?? null,
                     'billing_cycle'    => $row['billing_cycle'],
                     'amount'           => $row['billing_cycle'] === 'yearly'
@@ -796,7 +796,7 @@ class SubscriptionsController extends BaseApiController
             return $this->respondSuccess($formatted, 'Subscription history retrieved');
         } catch (\Exception $e) {
             log_message('error', 'Failed to get subscription history: ' . $e->getMessage());
-            return $this->respondError('שגיאה בטעינת ההיסטוריה', 500);
+            return $this->respondError('Failed to load the history', 500);
         }
     }
 
@@ -813,7 +813,7 @@ class SubscriptionsController extends BaseApiController
                 return $this->fail('Unauthorized', 401);
             }
             if (!$this->isOrganizationOwner($userData)) {
-                return $this->failForbidden('רק בעל הארגון יכול לעדכן את שם החשבונית');
+                return $this->failForbidden('Only the organization owner can update the invoice name');
             }
 
             $json = $this->request->getBody();
@@ -867,11 +867,11 @@ class SubscriptionsController extends BaseApiController
 
         $subscription = $this->subscriptionModel->find($id);
         if (!$subscription) {
-            return $this->respondError('מנוי לא נמצא', 404);
+            return $this->respondError('Subscription not found', 404);
         }
 
         if ($subscription['status'] === 'frozen') {
-            return $this->respondError('המנוי כבר מוקפא', 400);
+            return $this->respondError('The subscription is already frozen', 400);
         }
 
         try {
@@ -880,10 +880,10 @@ class SubscriptionsController extends BaseApiController
                 'updated_at' => date('Y-m-d H:i:s'),
             ]);
             log_message('info', "Admin froze subscription {$id}");
-            return $this->respondSuccess(null, 'המנוי הוקפא בהצלחה');
+            return $this->respondSuccess(null, 'Subscription frozen successfully');
         } catch (\Exception $e) {
             log_message('error', 'Failed to freeze subscription: ' . $e->getMessage());
-            return $this->respondError('שגיאה בהקפאת המנוי', 500);
+            return $this->respondError('Failed to freeze the subscription', 500);
         }
     }
 
@@ -898,11 +898,11 @@ class SubscriptionsController extends BaseApiController
 
         $subscription = $this->subscriptionModel->find($id);
         if (!$subscription) {
-            return $this->respondError('מנוי לא נמצא', 404);
+            return $this->respondError('Subscription not found', 404);
         }
 
         if ($subscription['status'] !== 'frozen') {
-            return $this->respondError('המנוי אינו מוקפא', 400);
+            return $this->respondError('The subscription is not frozen', 400);
         }
 
         try {
@@ -911,10 +911,10 @@ class SubscriptionsController extends BaseApiController
                 'updated_at' => date('Y-m-d H:i:s'),
             ]);
             log_message('info', "Admin unfroze subscription {$id}");
-            return $this->respondSuccess(null, 'הקפאת המנוי בוטלה בהצלחה');
+            return $this->respondSuccess(null, 'Subscription unfrozen successfully');
         } catch (\Exception $e) {
             log_message('error', 'Failed to unfreeze subscription: ' . $e->getMessage());
-            return $this->respondError('שגיאה בביטול הקפאת המנוי', 500);
+            return $this->respondError('Failed to unfreeze the subscription', 500);
         }
     }
 
@@ -929,7 +929,7 @@ class SubscriptionsController extends BaseApiController
 
         $subscription = $this->subscriptionModel->find($id);
         if (!$subscription) {
-            return $this->respondError('מנוי לא נמצא', 404);
+            return $this->respondError('Subscription not found', 404);
         }
 
         try {
@@ -938,13 +938,13 @@ class SubscriptionsController extends BaseApiController
             $billingCycle = $data['billing_cycle'] ?? $subscription['billing_cycle'];
 
             if (!$planId) {
-                return $this->respondError('נדרש מזהה תוכנית (plan_id)', 400);
+                return $this->respondError('A plan ID (plan_id) is required', 400);
             }
 
             $planModel = new \App\Models\SubscriptionPlanModel();
             $plan = $planModel->find($planId);
             if (!$plan) {
-                return $this->respondError('תוכנית לא נמצאה', 404);
+                return $this->respondError('Plan not found', 404);
             }
 
             // Calculate default amount based on billing cycle
@@ -969,10 +969,10 @@ class SubscriptionsController extends BaseApiController
             return $this->respondSuccess([
                 'plan_name' => $plan['name'],
                 'amount'    => $amount,
-            ], "התוכנית שונתה ל-{$plan['name']} בהצלחה");
+            ], "The plan was changed to {$plan['name']} successfully");
         } catch (\Exception $e) {
             log_message('error', 'Failed to change plan: ' . $e->getMessage());
-            return $this->respondError('שגיאה בשינוי התוכנית', 500);
+            return $this->respondError('Failed to change the plan', 500);
         }
     }
 
@@ -987,7 +987,7 @@ class SubscriptionsController extends BaseApiController
 
         $subscription = $this->subscriptionModel->find($id);
         if (!$subscription) {
-            return $this->respondError('מנוי לא נמצא', 404);
+            return $this->respondError('Subscription not found', 404);
         }
 
         try {
@@ -1010,10 +1010,10 @@ class SubscriptionsController extends BaseApiController
                 ];
             }, $invoices);
 
-            return $this->respondSuccess($formatted, 'חשבוניות נטענו בהצלחה');
+            return $this->respondSuccess($formatted, 'Invoices loaded successfully');
         } catch (\Exception $e) {
             log_message('error', 'Failed to get invoices for subscription: ' . $e->getMessage());
-            return $this->respondError('שגיאה בטעינת חשבוניות', 500);
+            return $this->respondError('Failed to load invoices', 500);
         }
     }
 }

@@ -132,7 +132,7 @@
         "userBlocked": "המשתמש חסום במערכת",
         "generalError": "שגיאה כללית בהתחברות",
         "unknown": "שגיאה לא ידועה",
-        "reauthFailed": "יש לנקות את Cache של Google:\n1. הגדרות → אפליקציות → Simple AI\n2. אחסון → נקה Cache\n3. או: הגדרות → חשבונות → הסר חשבון Google וחזור להוסיף",
+        "reauthFailed": "יש לנקות את Cache של Google:\n1. הגדרות → אפליקציות → inspectoAI\n2. אחסון → נקה Cache\n3. או: הגדרות → חשבונות → הסר חשבון Google וחזור להוסיף",
         "configError": "שגיאת הגדרות - אנא פנה לתמיכה",
         "signInFailed": "ההתחברות נכשלה - אנא נסה שוב",
         "sdkNotLoaded": "שירות Google לא נטען"
@@ -230,6 +230,7 @@
       "reportTitle": "כותרת הדוח",
       "filename": "שם הקובץ",
       "clientName": "שם הלקוח",
+      "claimNumber": "מספר תביעה",
       "phone": "מספר טלפון",
       "purpose": "מטרת הדוח",
       "address": "כתובת בדיקה",
@@ -243,10 +244,12 @@
       "structureDesc": "תיאור המבנה",
       "documentsReviewed": "מסמכים בהם עיינתי",
       "notes": "הערות",
+      "conclusions": "מסקנות",
       "required": "*",
       "reportTitlePlaceholder": "הזן כותרת לדוח",
       "filenamePlaceholder": "הזן שם לקובץ PDF",
       "clientNamePlaceholder": "הזן שם לקוח",
+      "claimNumberPlaceholder": "הזן מספר תביעה",
       "phonePlaceholder": "הזן מספר טלפון",
       "purposePlaceholder": "הזן מטרת הדוח",
       "addressPlaceholder": "הזן כתובת בדיקה",
@@ -259,6 +262,7 @@
       "structureImageRemove": "הסר תמונה",
       "documentsReviewedPlaceholder": "פרט את המסמכים שנבדקו...",
       "notesPlaceholder": "הוסף הערות נוספות...",
+      "conclusionsPlaceholder": "סכם את ממצאי הבדיקה...",
       "signature": "חתימת לקוח",
       "signatureMethod": "שיטת חתימה",
       "signatureMethodDraw": "חתימה ידנית",
@@ -513,21 +517,24 @@
         "response": "דוח תגובה",
         "worklog": "יומן עבודה",
         "supervision": "סיכומי ממצאים",
-        "meeting": "סיכום פגישה"
+        "meeting": "סיכום פגישה",
+        "quote": "הצעת מחיר"
       },
       "virtualFolders": {
         "regular": "דוחות בדיקה",
         "response": "דוחות תגובה",
         "worklog": "יומני עבודה",
         "supervision": "סיכומי ממצאים",
-        "meeting": "סיכומי פגישה"
+        "meeting": "סיכומי פגישה",
+        "quote": "הצעות מחיר"
       },
       "reportTypeNames": {
         "regular": "הדוח",
         "response": "דוח התגובה",
         "worklog": "יומן העבודה",
         "supervision": "סיכום הממצאים",
-        "meeting": "סיכום הפגישה"
+        "meeting": "סיכום הפגישה",
+        "quote": "הצעת המחיר"
       },
       "deleteConfirm": {
         "title": "אישור מחיקה",
@@ -610,7 +617,7 @@
         "copied": "✓ הועתק"
       },
       "socialMessage": "דוח PDF נשלח אלייך",
-      "emailBody": "דוח PDF נשלח אלייך\n\nלצפייה בדוח:\n{link}\n\nנוצר עם SimpleAI",
+      "emailBody": "דוח PDF נשלח אלייך\n\nלצפייה בדוח:\n{link}\n\nנוצר עם inspectoAI",
       "emailSubject": "{title} - דוח PDF",
       "error": "שגיאה בהעתקת הקישור"
     },
@@ -754,7 +761,7 @@
       "saveAndContinue": "שמור והמשך",
       "saveAndAddSame": "שמירה והוספת תקלה חדשה בקטגוריה הנוכחית",
       "saving": "שומר...",
-      "simpleAI": "SIMPLE AI",
+      "simpleAI": "inspectoAI",
       "selectProfession": "בחר מקצוע",
       "selectSubCategory": "בחר את סוג התקן לסוג הליקוי",
       "aiTitle": "הזנת תקלה דרך AI",
@@ -1859,7 +1866,11 @@
   },
   "settings": {
     "title": "הגדרות",
-    "reportSettings": "הגדרות דוח"
+    "reportSettings": "הגדרות דוח",
+    "language": {
+      "title": "שפה",
+      "hint": "חל על כל האפליקציה, כולל הדוחות המופקים."
+    }
   },
   "quotes": {
     "untitled": "הצעה ללא שם",
@@ -1979,6 +1990,7 @@
       "palette": "רכיבי שרטוט",
       "tools": {
         "select": "בחירה",
+        "selectHint": "הקש על רכיב כדי לבחור אותו, ואז גרור אותו — או את נקודת ההזזה הירוקה — למקום חדש.",
         "note": "הערה"
       },
       "canvasLabel": "משטח השרטוט",
@@ -1988,6 +2000,8 @@
       "aiDrawing": "שרטוט AI",
       "undo": "ביטול",
       "redo": "חזרה",
+      "deleteElement": "מחיקת הרכיב הנבחר",
+      "moveElement": "גרור כדי להזיז",
       "units": "יחידות",
       "snap": "הצמדה לרשת",
       "saveDraft": "שמירת טיוטה",
@@ -2000,6 +2014,7 @@
       "wallDefault": "קיר",
       "floorDefault": "רצפה",
       "ceilingDefault": "תקרה",
+      "confirmDeleteTitle": "למחוק את החדר?",
       "confirmDeleteRoom": "למחוק את החדר עם הקירות, הרצפה, התקרה וכל מה שבתוכו?",
       "hints": {
         "tapOnWall": "הקש על קיר כדי למקם עליו"
@@ -2008,6 +2023,8 @@
       "generated": "הכמויות חושבו: {created} חדשים, {updated} עודכנו",
       "conflictKept": "השרטוט שונה גם במכשיר אחר. נשמרה הגרסה שעל המסך.",
       "panel": {
+        "done": "סיום",
+        "moveHint": "גרור את הרכיב בשרטוט, או את הנקודה הירוקה שלו, כדי להזיז אותו.",
         "labelPlaceholder": "שם (לא חובה)",
         "aiConfidence": "ביטחון AI {pct}%",
         "dimensions": "מידות",
@@ -2205,7 +2222,7 @@
       "whatsappAny": "בחר איש קשר",
       "gmail": "ג׳ימייל",
       "gmailAny": "כתוב את המייל בעצמך",
-      "emailPdf": "שליחת PDF במייל מ-SimpleAI",
+      "emailPdf": "שליחת PDF במייל מ-inspectoAI",
       "clientEmail": "אימייל הלקוח",
       "send": "שלח",
       "copy": "העתק קישור",
@@ -2235,14 +2252,16 @@
       "print": "הדפסה",
       "toInvoice": "שכפול לחשבונית",
       "sendToClient": "שליחה ללקוח",
-      "generatingPdf": "מפיק PDF…"
+      "generatingPdf": "מפיק PDF…",
+      "pdfFiled": "ה-PDF נשמר בתיקייה של ההצעה",
+      "pdfInMyReports": "ה-PDF נשמר. שייכו את ההצעה לתיקייה דרך הדוחות שלי."
     },
     "pricing": {
       "title": "הגדרות מחירים",
       "subtitle": "חומרים, מחירים וכללי חישוב להצעות שלך",
       "ours": "שלנו",
-      "useDefaults": "מחירי ברירת המחדל של SimpleAI",
-      "useDefaultsHint": "מתוחזקים על ידי SimpleAI",
+      "useDefaults": "מחירי ברירת המחדל של inspectoAI",
+      "useDefaultsHint": "מתוחזקים על ידי inspectoAI",
       "useOwn": "המחירון שלי",
       "useOwnHint": "מתחילים מברירת המחדל ומשנים כל דבר",
       "managerOnly": "רק מנהל יכול לשנות את מחירי הארגון.",
@@ -2383,7 +2402,7 @@
       "videoAdded": "נוספו {n} תמונות מהסרטון",
       "videoUnreadable": "לא ניתן לקרוא את הסרטון במכשיר הזה. נסה תמונות.",
       "confirmRestart": "למחוק את כל התמונות ולהתחיל מחדש?",
-      "aiNotConfigured": "ה-AI עדיין לא מוגדר. בקש ממנהל SimpleAI להוסיף מפתח API.",
+      "aiNotConfigured": "ה-AI עדיין לא מוגדר. בקש ממנהל inspectoAI להוסיף מפתח API.",
       "aiNoRooms": "ה-AI לא זיהה חדר. הוסף תמונות ברורות יותר או תאר את החלל.",
       "aiFailed": "ה-AI לא הצליח לנתח את התמונות. נסה שוב."
     },
@@ -2482,7 +2501,7 @@
     "clear": "נקה",
     "agree": "קראתי את ההצעה ואני מאשר אותה, כולל התנאים.",
     "signButton": "חתום ואשר",
-    "poweredBy": "נשלח באמצעות SimpleAI",
+    "poweredBy": "נשלח באמצעות inspectoAI",
     "invalidSignature": "יש לחתום בתיבה",
     "nameRequired": "יש להקליד שם מלא",
     "signFailed": "לא ניתן היה לשמור את החתימה. נסה שוב."

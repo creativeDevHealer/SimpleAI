@@ -38,7 +38,7 @@ class AdminReportTestService
             'email'       => $email,
             'userName'    => $userName,
             'reportTitle' => $reportTitle,
-            'subject'     => $subject ?? ('בדיקת דוח (טסט) - ' . $reportTitle),
+            'subject'     => $subject ?? ('Report test - ' . $reportTitle),
             'baseUrl'     => base_url(),
         ];
 

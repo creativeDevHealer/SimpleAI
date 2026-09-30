@@ -193,7 +193,7 @@ class OrganizationMembersController extends BaseApiController
         $roleId = (int) ($data['organization_role_id'] ?? 0);
 
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            return $this->respondError('כתובת אימייל לא תקינה', 400);
+            return $this->respondError('Invalid email address', 400);
         }
 
         $roleError = $this->validateAssignableRole($organizationId, $roleId);
@@ -206,7 +206,7 @@ class OrganizationMembersController extends BaseApiController
             ->where('deleted_at', null)
             ->first();
         if ($existing) {
-            return $this->respondError('משתמש עם אימייל זה כבר קיים בארגון', 409);
+            return $this->respondError('A user with this email already exists in the organization', 409);
         }
 
         // Enforce the plan-based employee allowance (a restored seat counts too).
@@ -237,7 +237,7 @@ class OrganizationMembersController extends BaseApiController
                 ->update();
 
             log_message('info', 'OrganizationMembersController: reactivated member ID=' . $deletedMember['id'] . ' with role=' . $roleId);
-            return $this->respondSuccess(['email' => $email, 'reactivated' => true], 'העובד שוחזר לארגון בהצלחה');
+            return $this->respondSuccess(['email' => $email, 'reactivated' => true], 'The employee was restored to the organization successfully');
         }
 
         // Reuse an existing pending invite for the same email, else create one.
@@ -272,7 +272,7 @@ class OrganizationMembersController extends BaseApiController
 
         $this->sendInviteEmail($email, $token, $organizationId, $roleId, $expiresAt);
 
-        return $this->respondSuccess(['email' => $email], 'ההזמנה נשלחה בהצלחה');
+        return $this->respondSuccess(['email' => $email], 'The invitation was sent successfully');
     }
 
     /**
@@ -296,10 +296,10 @@ class OrganizationMembersController extends BaseApiController
         $roleId = (int) ($data['organization_role_id'] ?? 0);
 
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            return $this->respondError('כתובת אימייל לא תקינה', 400);
+            return $this->respondError('Invalid email address', 400);
         }
         if (strlen($password) < 6) {
-            return $this->respondError('הסיסמה חייבת להכיל לפחות 6 תווים', 400);
+            return $this->respondError('The password must contain at least 6 characters', 400);
         }
 
         $roleError = $this->validateAssignableRole($organizationId, $roleId);
@@ -308,7 +308,7 @@ class OrganizationMembersController extends BaseApiController
         // Email must be globally unique (users.email is unique).
         $existing = $this->usersModel->withDeleted()->where('email', $email)->first();
         if ($existing) {
-            return $this->respondError('משתמש עם אימייל זה כבר קיים במערכת', 409);
+            return $this->respondError('A user with this email already exists', 409);
         }
 
         // Enforce the plan-based employee allowance.
@@ -329,10 +329,10 @@ class OrganizationMembersController extends BaseApiController
         ]);
 
         if (!$newUserId) {
-            return $this->respondError('יצירת המשתמש נכשלה', 500);
+            return $this->respondError('Failed to create the user', 500);
         }
 
-        return $this->respondSuccess(['id' => $newUserId, 'email' => $email], 'העובד נוצר בהצלחה');
+        return $this->respondSuccess(['id' => $newUserId, 'email' => $email], 'Employee created successfully');
     }
 
     /**
@@ -354,11 +354,11 @@ class OrganizationMembersController extends BaseApiController
         $roleId = (int) ($data['organization_role_id'] ?? 0);
 
         $member = $this->getOrgMember($memberId, $organizationId);
-        if (!$member) return $this->respondError('העובד לא נמצא', 404);
+        if (!$member) return $this->respondError('Employee not found', 404);
 
         $org = $this->orgModel->find($organizationId);
         if ((int) ($org['owner_id'] ?? 0) === $memberId) {
-            return $this->respondError('לא ניתן לשנות את תפקיד בעל הארגון', 403);
+            return $this->respondError('The role of the organization owner cannot be changed', 403);
         }
 
         $roleError = $this->validateAssignableRole($organizationId, $roleId);
@@ -366,7 +366,7 @@ class OrganizationMembersController extends BaseApiController
 
         $this->usersModel->update($memberId, ['organization_role_id' => $roleId]);
 
-        return $this->respondSuccess(null, 'התפקיד עודכן בהצלחה');
+        return $this->respondSuccess(null, 'Role updated successfully');
     }
 
     /**
@@ -386,20 +386,20 @@ class OrganizationMembersController extends BaseApiController
         $memberId = (int) $memberId;
 
         if ($memberId === (int) $user->user_id) {
-            return $this->respondError('לא ניתן להסיר את עצמך', 403);
+            return $this->respondError('You cannot remove yourself', 403);
         }
 
         $member = $this->getOrgMember($memberId, $organizationId);
-        if (!$member) return $this->respondError('העובד לא נמצא', 404);
+        if (!$member) return $this->respondError('Employee not found', 404);
 
         $org = $this->orgModel->find($organizationId);
         if ((int) ($org['owner_id'] ?? 0) === $memberId) {
-            return $this->respondError('לא ניתן להסיר את בעל הארגון', 403);
+            return $this->respondError('The organization owner cannot be removed', 403);
         }
 
         $this->usersModel->delete($memberId);
 
-        return $this->respondSuccess(null, 'העובד הוסר בהצלחה');
+        return $this->respondSuccess(null, 'Employee removed successfully');
     }
 
     /**
@@ -420,7 +420,7 @@ class OrganizationMembersController extends BaseApiController
             ->where('status', 'pending')
             ->first();
 
-        if (!$invite) return $this->respondError('ההזמנה לא נמצאה', 404);
+        if (!$invite) return $this->respondError('Invitation not found', 404);
 
         $token     = bin2hex(random_bytes(32));
         $expiresAt = date('Y-m-d H:i:s', strtotime('+7 days'));
@@ -428,7 +428,7 @@ class OrganizationMembersController extends BaseApiController
 
         $this->sendInviteEmail($invite['email'], $token, $organizationId, (int) $invite['organization_role_id'], $expiresAt);
 
-        return $this->respondSuccess(null, 'ההזמנה נשלחה מחדש');
+        return $this->respondSuccess(null, 'The invitation was resent');
     }
 
     /**
@@ -449,11 +449,11 @@ class OrganizationMembersController extends BaseApiController
             ->where('status', 'pending')
             ->first();
 
-        if (!$invite) return $this->respondError('ההזמנה לא נמצאה', 404);
+        if (!$invite) return $this->respondError('Invitation not found', 404);
 
         $this->inviteModel->update($invite['id'], ['status' => 'revoked']);
 
-        return $this->respondSuccess(null, 'ההזמנה בוטלה');
+        return $this->respondSuccess(null, 'The invitation was cancelled');
     }
 
     // ---------------------------------------------------------------------
@@ -500,10 +500,10 @@ class OrganizationMembersController extends BaseApiController
     {
         $maxEmployees = $this->getMaxEmployees($organizationId);
         if ($maxEmployees <= 0) {
-            return $this->respondForbidden('התוכנית הנוכחית שלך אינה כוללת ניהול עובדים. שדרג לחבילת מומחה כדי להוסיף עובדים.');
+            return $this->respondForbidden('Your current plan does not include employee management. Upgrade to the Expert plan to add employees.');
         }
         if ($this->employeesUsed($organizationId) >= $maxEmployees) {
-            return $this->respondError('הגעת למגבלת ' . $maxEmployees . ' עובדים בתוכנית שלך', 409);
+            return $this->respondError('You have reached the limit of ' . $maxEmployees . ' employees on your plan', 409);
         }
         return null;
     }
@@ -525,15 +525,15 @@ class OrganizationMembersController extends BaseApiController
     private function validateAssignableRole(int $organizationId, int $roleId): ?string
     {
         if ($roleId <= 0) {
-            return 'יש לבחור תפקיד';
+            return 'Please select a role';
         }
         $role = $this->roleModel->find($roleId);
         if (!$role) {
-            return 'התפקיד לא נמצא';
+            return 'Role not found';
         }
         $roleOrg = (int) ($role['organization_id'] ?? 0);
         if ($roleOrg !== 0 && $roleOrg !== $organizationId) {
-            return 'התפקיד אינו שייך לארגון';
+            return 'The role does not belong to this organization';
         }
         return null;
     }

@@ -104,17 +104,17 @@ class AuthController extends BaseApiController
         $user = $this->usersModel->where('username', $data['email'])->first();
 
         if (!$user) {
-            return $this->respondError('קוד אימות שגוי', 400);
+            return $this->respondError('Invalid verification code', 400);
         }
 
         // Check OTP match
         if ($user['otp_code'] !== $data['otp']) {
-            return $this->respondError('קוד אימות שגוי', 400);
+            return $this->respondError('Invalid verification code', 400);
         }
 
         // Check expiration
         if (!$user['otp_expires_at'] || strtotime($user['otp_expires_at']) < time()) {
-            return $this->respondError('קוד האימות פג תוקף', 400);
+            return $this->respondError('The verification code has expired', 400);
         }
 
         // Create organization for new user if doesn't exist

@@ -9,7 +9,7 @@ $baseUrl = $baseUrl ?? base_url();
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Your SimpleAI sign-up code</title>
+    <title>Your inspectoAI sign-up code</title>
     <style>
         * {
             box-sizing: border-box;
@@ -114,13 +114,13 @@ $baseUrl = $baseUrl ?? base_url();
 <body>
     <div class="email-container">
         <div class="email-header">
-            <img src="<?= esc(rtrim($baseUrl, '/') . '/assets/email/logo.png') ?>" alt="SimpleAI">
-            <h1>SimpleAI</h1>
+            <img src="<?= esc(rtrim($baseUrl, '/') . '/assets/email/logo.png') ?>" alt="inspectoAI">
+            <h1>inspectoAI</h1>
         </div>
 
         <div class="email-body">
             <h2>Hello,</h2>
-            <p>Your SimpleAI sign-up code is:</p>
+            <p>Your inspectoAI sign-up code is:</p>
 
             <div class="otp-code"><?= esc($otp) ?></div>
 
@@ -130,7 +130,7 @@ $baseUrl = $baseUrl ?? base_url();
 
         <div class="email-footer">
             Best regards,<br>
-            The SimpleAI team
+            The inspectoAI team
         </div>
     </div>
 </body>

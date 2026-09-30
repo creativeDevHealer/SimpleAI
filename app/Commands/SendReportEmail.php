@@ -50,7 +50,7 @@ class SendReportEmail extends BaseCommand
             $email = $data['email'] ?? null;
             $userName = $data['userName'] ?? '';
             $filePath = $data['filePath'] ?? null;
-            $reportTitle = $data['reportTitle'] ?? 'דוח חדש';
+            $reportTitle = $data['reportTitle'] ?? 'New Report';
             $reportDate = $data['reportDate'] ?? date('d/m/Y');
             $baseUrl = $data['baseUrl'] ?? null;
             $template = $data['template'] ?? 'emails/report_ready';

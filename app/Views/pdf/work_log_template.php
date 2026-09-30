@@ -1,11 +1,11 @@
 <?php $reportTheme = report_theme($organization ?? null); ?>
 <!DOCTYPE html>
-<html lang="he" dir="rtl">
+<html lang="en" dir="ltr">
 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=1200">
-    <title><?= esc($workLog['project_name'] ?? 'יומן עבודה') ?></title>
+    <title><?= esc($workLog['project_name'] ?? 'Work Log') ?></title>
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -36,7 +36,7 @@
             line-height: 1.6;
             color: var(--text-color);
             background: var(--bg-white);
-            direction: rtl;
+            direction: ltr;
             margin: 0;
             padding: 20px 30px;
         }
@@ -159,12 +159,12 @@
             justify-content: center;
             font-size: 12pt;
             font-weight: 700;
-            margin-left: 8px;
+            margin-right: 8px;
             vertical-align: middle;
         }
 
         /* =========================================
-           Section 1 - בעלי תפקידים
+           Section 1 - Workers
            ========================================= */
         .roles-section {
             margin-bottom: 12px;
@@ -199,7 +199,7 @@
         }
 
         /* =========================================
-           Workers Table - Section 3 (תפקידים נוספים)
+           Workers Table - Section 3 (Additional Roles)
            ========================================= */
         .workers-table {
             width: 100%;
@@ -213,7 +213,7 @@
             color: white;
             padding: 8px 10px;
             font-weight: 600;
-            text-align: right;
+            text-align: left;
             font-size: 10pt;
             border: 1px solid var(--primary-dark);
         }
@@ -257,7 +257,7 @@
             color: white;
             padding: 8px 10px;
             font-weight: 600;
-            text-align: right;
+            text-align: left;
             font-size: 10pt;
             border: 1px solid var(--primary-dark);
         }
@@ -350,30 +350,30 @@
     <header class="report-header">
         <div class="header-top">
             <div class="report-title">
-                <h1>יומן עבודה</h1>
+                <h1>Work Log</h1>
                 <div class="report-meta">
-                    <?php if (!empty($workLog['project_name'])): ?>שם הפרויקט: <?= esc($workLog['project_name']) ?><?php endif; ?>
-                    <?php if (!empty($workLog['file_name'])): ?> | שם קובץ: <?= esc($workLog['file_name']) ?><?php endif; ?>
+                    <?php if (!empty($workLog['project_name'])): ?>Project Name: <?= esc($workLog['project_name']) ?><?php endif; ?>
+                    <?php if (!empty($workLog['file_name'])): ?> | File Name: <?= esc($workLog['file_name']) ?><?php endif; ?>
                 </div>
             </div>
         </div>
         <div class="header-info">
             <div class="section-title">
                 <span class="section-number">1</span>
-                מידע כללי
+                General Information
             </div>
             <div class="info-two-col">
                 <div class="info-grid">
                     <div class="info-row">
-                        <div class="info-label">שם הפרויקט</div>
+                        <div class="info-label">Project Name</div>
                         <div class="info-value"><?= esc($workLog['project_name'] ?? '-') ?></div>
                     </div>
                     <div class="info-row">
-                        <div class="info-label">מספר סידורי</div>
+                        <div class="info-label">Serial Number</div>
                         <div class="info-value"><?= esc($workLog['serial_number'] ?? '-') ?></div>
                     </div>
                     <div class="info-row">
-                        <div class="info-label">תאריך</div>
+                        <div class="info-label">Date</div>
                         <div class="info-value"><?php
                                                 $dateFrom = !empty($workLog['log_date_from']) ? date('d/m/Y', strtotime($workLog['log_date_from'])) : '';
                                                 $dateTo   = !empty($workLog['log_date_to'])   ? date('d/m/Y', strtotime($workLog['log_date_to']))   : '';
@@ -389,15 +389,15 @@
                 </div>
                 <div class="info-grid">
                     <div class="info-row">
-                        <div class="info-label">שעות עבודה באתר</div>
+                        <div class="info-label">Work Hours on Site</div>
                         <div class="info-value"><?= esc($workLog['work_hours'] ?? '-') ?></div>
                     </div>
                     <div class="info-row">
-                        <div class="info-label">כתובת</div>
+                        <div class="info-label">Address</div>
                         <div class="info-value"><?= esc($workLog['address'] ?? '-') ?></div>
                     </div>
                     <div class="info-row">
-                        <div class="info-label">מזג אוויר</div>
+                        <div class="info-label">Weather</div>
                         <div class="info-value"><?= esc($workLog['weather'] ?? '-') ?></div>
                     </div>
                 </div>
@@ -405,32 +405,32 @@
         </div>
     </header>
 
-    <!-- ====== Section 2: בעלי תפקידים ====== -->
+    <!-- ====== Section 2: Workers ====== -->
     <?php if (!empty($workLog['project_manager']) || !empty($workLog['site_manager']) || !empty($workLog['additional_roles'])): ?>
         <div>
             <div class="section-title">
                 <span class="section-number">2</span>
-                בעלי תפקידים
+                Workers
             </div>
 
             <div class="roles-grid">
                 <?php if (!empty($workLog['project_manager'])): ?>
                     <div class="role-item">
-                        <div class="role-title">מנהל פרויקט</div>
+                        <div class="role-title">Project Manager</div>
                         <div class="role-name"><?= nl2br(esc($workLog['project_manager'])) ?></div>
                     </div>
                 <?php endif; ?>
 
                 <?php if (!empty($workLog['site_manager'])): ?>
                     <div class="role-item">
-                        <div class="role-title">מנהל עבודה / עוזר בטיחות</div>
+                        <div class="role-title">Site Manager / Safety Assistant</div>
                         <div class="role-name"><?= nl2br(esc($workLog['site_manager'])) ?></div>
                     </div>
                 <?php endif; ?>
 
                 <?php if (!empty($workLog['additional_roles'])): ?>
                     <div class="role-item">
-                        <div class="role-title">נוספים</div>
+                        <div class="role-title">Additional Roles</div>
                         <div class="role-name"><?= nl2br(esc($workLog['additional_roles'])) ?></div>
                     </div>
                 <?php endif; ?>
@@ -438,22 +438,22 @@
         </div>
     <?php endif; ?>
 
-    <!-- ====== Section 3:  קבלנים ====== -->
+    <!-- ====== Section 3:  Contractors ====== -->
     <?php if (!empty($workers) && count($workers) > 0): ?>
         <div>
             <div class="section-title">
                 <span class="section-number">3</span>
-                קבלנים
+                Contractors
             </div>
 
             <table class="workers-table">
                 <thead>
                     <tr>
                         <th style="width: 30px;">#</th>
-                        <th>קבלן / מקצוע</th>
-                        <th style="width: 80px;">כמות פועלים</th>
-                        <th>מקום עבודה</th>
-                        <th>תיאור העבודה</th>
+                        <th>Contractor / Trade</th>
+                        <th style="width: 80px;">Number of Workers</th>
+                        <th>Work Location</th>
+                        <th>Work Description</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -471,33 +471,33 @@
         </div>
     <?php endif; ?>
 
-    <!-- ====== Section 4: ציוד וחומרים ====== -->
+    <!-- ====== Section 4: Equipment & Materials ====== -->
     <?php if (!empty($workLog['equipment_materials'])): ?>
         <div>
             <div class="section-title">
                 <span class="section-number">4</span>
-                ציוד וחומרים
+                Equipment &amp; Materials
             </div>
 
             <div class="equipment-section"><?= esc($workLog['equipment_materials']) ?></div>
         </div>
     <?php endif; ?>
 
-    <!-- ====== Section 5: הערות ====== -->
+    <!-- ====== Section 5: Notes ====== -->
     <?php if (!empty($notes) && count($notes) > 0): ?>
         <div>
             <div class="section-title">
                 <span class="section-number">5</span>
-                הערות
+                Notes
             </div>
 
             <table class="notes-table">
                 <thead>
                     <tr>
                         <th style="width: 30px;">#</th>
-                        <th style="width: 130px;">סוג הערה</th>
-                        <th>תיאור</th>
-                        <th style="width: 220px;">תמונה</th>
+                        <th style="width: 130px;">Note Type</th>
+                        <th>Description</th>
+                        <th style="width: 220px;">Image</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -508,7 +508,7 @@
                             <td><?= nl2br(esc($note['description'] ?? '-')) ?></td>
                             <td style="text-align: center;">
                                 <?php if (!empty($note['image_base64'])): ?>
-                                    <img src="<?= $note['image_base64'] ?>" class="note-image" alt="תמונה">
+                                    <img src="<?= $note['image_base64'] ?>" class="note-image" alt="Image">
                                 <?php else: ?>
                                     -
                                 <?php endif; ?>
@@ -526,7 +526,7 @@
 
             <?php if (!empty($workLog['author_name'])): ?>
                 <div class="signature-block">
-                    <div class="signature-label">כותב הדוח</div>
+                    <div class="signature-label">Report Author</div>
                     <div class="signature-content">
                         <span style="font-weight:600; font-size:11pt;"><?= esc($workLog['author_name']) ?></span>
                     </div>
@@ -535,18 +535,18 @@
 
             <?php if (!empty($signature)): ?>
                 <div class="signature-block">
-                    <div class="signature-label">חתימת כותב הדוח</div>
+                    <div class="signature-label">Report Author Signature</div>
                     <div class="signature-content">
-                        <img src="<?= $signature ?>" class="signature-image" alt="חתימה">
+                        <img src="<?= $signature ?>" class="signature-image" alt="Signature">
                     </div>
                 </div>
             <?php endif; ?>
 
             <?php if (!empty($supervisorSignature)): ?>
                 <div class="signature-block">
-                    <div class="signature-label">חתימת הפיקוח</div>
+                    <div class="signature-label">Supervisor Signature</div>
                     <div class="signature-content">
-                        <img src="<?= $supervisorSignature ?>" class="signature-image" alt="חתימת פיקוח">
+                        <img src="<?= $supervisorSignature ?>" class="signature-image" alt="Supervisor Signature">
                     </div>
                 </div>
             <?php endif; ?>

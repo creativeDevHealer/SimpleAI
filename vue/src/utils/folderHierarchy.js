@@ -7,6 +7,7 @@ export const normalizeDocumentType = (documentType) => {
     worklog: "worklog",
     supervision: "supervision",
     meeting: "meeting",
+    quote: "quote",
   };
   return aliases[documentType] || "regular";
 };

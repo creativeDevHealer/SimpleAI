@@ -1,11 +1,11 @@
 <?php $reportTheme = report_theme($organization ?? null); ?>
 <!DOCTYPE html>
-<html lang="he" dir="rtl">
+<html lang="en" dir="ltr">
 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=1200">
-    <title><?= esc($report['project_name'] ?? 'סיכום ממצאים') ?></title>
+    <title><?= esc($report['project_name'] ?? 'Supervision Report') ?></title>
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -36,7 +36,7 @@
             line-height: 1.6;
             color: var(--text-color);
             background: var(--bg-white);
-            direction: rtl;
+            direction: ltr;
             margin: 0;
             padding: 20px 30px;
         }
@@ -146,12 +146,12 @@
             justify-content: center;
             font-size: 12pt;
             font-weight: 700;
-            margin-left: 8px;
+            margin-right: 8px;
             vertical-align: middle;
         }
 
         /* =========================================
-           Section 1 - בעלי תפקידים / נוכחים
+           Section 1 - Workers / Attendees
            ========================================= */
         .roles-grid {
             display: flex;
@@ -196,7 +196,7 @@
             color: white;
             padding: 8px 10px;
             font-weight: 600;
-            text-align: right;
+            text-align: left;
             font-size: 10pt;
             border: 1px solid var(--primary-dark);
         }
@@ -226,7 +226,7 @@
         }
 
         /* =========================================
-           Findings Table - Section 5 (ריכוז ממצאים)
+           Findings Table - Section 5 (Findings Summary)
            ========================================= */
         .notes-table {
             width: 100%;
@@ -240,7 +240,7 @@
             color: white;
             padding: 8px 10px;
             font-weight: 600;
-            text-align: right;
+            text-align: left;
             font-size: 10pt;
             border: 1px solid var(--primary-dark);
         }
@@ -341,29 +341,29 @@
     <header class="report-header">
         <div class="header-top">
             <div class="report-title">
-                <h1>סיכום ממצאים</h1>
+                <h1>Supervision Report</h1>
                 <div class="report-meta">
-                    <?php if (!empty($report['project_name'])): ?>שם הפרויקט: <?= esc($report['project_name']) ?><?php endif; ?>
-                    <?php if (!empty($report['file_name'])): ?> | שם קובץ: <?= esc($report['file_name']) ?><?php endif; ?>
+                    <?php if (!empty($report['project_name'])): ?>Project Name: <?= esc($report['project_name']) ?><?php endif; ?>
+                    <?php if (!empty($report['file_name'])): ?> | File Name: <?= esc($report['file_name']) ?><?php endif; ?>
                 </div>
             </div>
         </div>
         <div class="header-info">
             <div class="section-title">
                 <span class="section-number">1</span>
-                מידע כללי
+                General Information
             </div>
             <div class="info-grid">
                 <div class="info-row">
-                    <div class="info-label">שם הפרויקט</div>
+                    <div class="info-label">Project Name</div>
                     <div class="info-value"><?= esc($report['project_name'] ?? '-') ?></div>
                 </div>
                 <div class="info-row">
-                    <div class="info-label">מספר סידורי</div>
+                    <div class="info-label">Serial Number</div>
                     <div class="info-value"><?= esc($report['serial_number'] ?? '-') ?></div>
                 </div>
                 <div class="info-row">
-                    <div class="info-label">תאריך</div>
+                    <div class="info-label">Date</div>
                     <div class="info-value"><?php
                                             $dateFrom = !empty($report['log_date_from']) ? date('d/m/Y', strtotime($report['log_date_from'])) : '';
                                             $dateTo   = !empty($report['log_date_to'])   ? date('d/m/Y', strtotime($report['log_date_to']))   : '';
@@ -377,32 +377,32 @@
                                             ?></div>
                 </div>
                 <div class="info-row">
-                    <div class="info-label">כתובת</div>
+                    <div class="info-label">Address</div>
                     <div class="info-value"><?= esc($report['address'] ?? '-') ?></div>
                 </div>
             </div>
         </div>
     </header>
 
-    <!-- ====== Section 2: נוכחים ====== -->
+    <!-- ====== Section 2: Attendees ====== -->
     <?php if (!empty($report['attendees']) || !empty($report['additional_roles'])): ?>
         <div>
             <div class="section-title">
                 <span class="section-number">2</span>
-                נוכחים
+                Attendees
             </div>
 
             <div class="roles-grid">
                 <?php if (!empty($report['attendees'])): ?>
                     <div class="role-item">
-                        <div class="role-title">נוכחים</div>
+                        <div class="role-title">Attendees</div>
                         <div class="role-name"><?= nl2br(esc($report['attendees'])) ?></div>
                     </div>
                 <?php endif; ?>
 
                 <?php if (!empty($report['additional_roles'])): ?>
                     <div class="role-item">
-                        <div class="role-title">מטרת הסיור</div>
+                        <div class="role-title">Additional</div>
                         <div class="role-name"><?= nl2br(esc($report['additional_roles'])) ?></div>
                     </div>
                 <?php endif; ?>
@@ -410,22 +410,22 @@
         </div>
     <?php endif; ?>
 
-    <!-- ====== Section 3: ריכוז ממצאים ====== -->
+    <!-- ====== Section 3: Findings Summary ====== -->
     <?php if (!empty($notes) && count($notes) > 0): ?>
         <div>
             <div class="section-title">
                 <span class="section-number">3</span>
-                ריכוז ממצאים
+                Findings Summary
             </div>
 
             <table class="notes-table">
                 <thead>
                     <tr>
                         <th style="width: 30px;">#</th>
-                        <th style="width: 120px;">סוג ממצא</th>
-                        <th>תיאור</th>
-                        <th style="width: 290px;">תמונות</th>
-                        <th style="width: 160px;">לטיפול / תאריך יעד</th>
+                        <th style="width: 120px;">Finding Type</th>
+                        <th>Description</th>
+                        <th style="width: 290px;">Images</th>
+                        <th style="width: 160px;">Treatment / Target Date</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -438,7 +438,7 @@
                                 <?php if (!empty($note['image_base64s'])): ?>
                                     <div class="note-images">
                                         <?php foreach ($note['image_base64s'] as $imageBase64): ?>
-                                            <img src="<?= $imageBase64 ?>" class="note-image" alt="תמונה">
+                                            <img src="<?= $imageBase64 ?>" class="note-image" alt="Image">
                                         <?php endforeach; ?>
                                     </div>
                                 <?php else: ?>
@@ -459,7 +459,7 @@
 
             <?php if (!empty($report['author_name'])): ?>
                 <div class="signature-block">
-                    <div class="signature-label">כותב הדוח</div>
+                    <div class="signature-label">Report Author</div>
                     <div class="signature-content">
                         <span style="font-weight:600; font-size:11pt;"><?= esc($report['author_name']) ?></span>
                     </div>
@@ -468,18 +468,18 @@
 
             <?php if (!empty($signature)): ?>
                 <div class="signature-block">
-                    <div class="signature-label">חתימת כותב הדוח</div>
+                    <div class="signature-label">Report Author Signature</div>
                     <div class="signature-content">
-                        <img src="<?= $signature ?>" class="signature-image" alt="חתימה">
+                        <img src="<?= $signature ?>" class="signature-image" alt="Signature">
                     </div>
                 </div>
             <?php endif; ?>
 
             <?php if (!empty($supervisorSignature)): ?>
                 <div class="signature-block">
-                    <div class="signature-label">חתימת הפיקוח</div>
+                    <div class="signature-label">Supervisor Signature</div>
                     <div class="signature-content">
-                        <img src="<?= $supervisorSignature ?>" class="signature-image" alt="חתימת פיקוח">
+                        <img src="<?= $supervisorSignature ?>" class="signature-image" alt="Supervisor Signature">
                     </div>
                 </div>
             <?php endif; ?>

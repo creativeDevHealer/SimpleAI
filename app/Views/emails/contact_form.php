@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>פנייה חדשה מאתר SimpleAI</title>
+    <title>פנייה חדשה מאתר inspectoAI</title>
     <style>
         body {
             font-family: Arial, sans-serif;
@@ -116,7 +116,7 @@
         </div>
 
         <div class="footer">
-            <p>הודעה זו נשלחה אוטומטית ממערכת SimpleAI</p>
+            <p>הודעה זו נשלחה אוטומטית ממערכת inspectoAI</p>
         </div>
     </div>
 </body>

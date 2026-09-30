@@ -51,7 +51,7 @@ class PlansController extends BaseApiController
             return $this->respondSuccess($plans);
         } catch (\Exception $e) {
             log_message('error', 'Failed to list plans: ' . $e->getMessage());
-            return $this->respondError('שגיאה בטעינת תוכניות', 500);
+            return $this->respondError('Failed to load plans', 500);
         }
     }
 
@@ -68,13 +68,13 @@ class PlansController extends BaseApiController
             $data = $this->request->getJSON(true) ?? $this->request->getPost();
 
             if (empty($data['name']) || empty($data['slug'])) {
-                return $this->respondError('שם וסלאג הם שדות חובה', 400);
+                return $this->respondError('Name and slug are required', 400);
             }
 
             // בדיקת כפילות slug
             $existing = $this->planModel->where('slug', $data['slug'])->first();
             if ($existing) {
-                return $this->respondError('סלאג כבר קיים במערכת', 409);
+                return $this->respondError('That slug already exists', 409);
             }
 
             $insertData = [
@@ -98,10 +98,10 @@ class PlansController extends BaseApiController
             $newId = $this->planModel->getInsertID();
             $plan = $this->planModel->find($newId);
 
-            return $this->respondSuccess($plan, 'תוכנית נוצרה בהצלחה', 201);
+            return $this->respondSuccess($plan, 'Plan created successfully', 201);
         } catch (\Exception $e) {
             log_message('error', 'Failed to create plan: ' . $e->getMessage());
-            return $this->respondError('שגיאה ביצירת התוכנית', 500);
+            return $this->respondError('Failed to create the plan', 500);
         }
     }
 
@@ -116,7 +116,7 @@ class PlansController extends BaseApiController
 
         $plan = $this->planModel->find($id);
         if (!$plan) {
-            return $this->respondError('תוכנית לא נמצאה', 404);
+            return $this->respondError('Plan not found', 404);
         }
 
         try {
@@ -135,15 +135,15 @@ class PlansController extends BaseApiController
             }
 
             if (empty($updateData)) {
-                return $this->respondError('אין נתונים לעדכון', 400);
+                return $this->respondError('No data to update', 400);
             }
 
             $this->planModel->update($id, $updateData);
 
-            return $this->respondSuccess($this->planModel->find($id), 'תוכנית עודכנה בהצלחה');
+            return $this->respondSuccess($this->planModel->find($id), 'Plan updated successfully');
         } catch (\Exception $e) {
             log_message('error', 'Failed to update plan: ' . $e->getMessage());
-            return $this->respondError('שגיאה בעדכון התוכנית', 500);
+            return $this->respondError('Failed to update the plan', 500);
         }
     }
 
@@ -158,7 +158,7 @@ class PlansController extends BaseApiController
 
         $plan = $this->planModel->find($id);
         if (!$plan) {
-            return $this->respondError('תוכנית לא נמצאה', 404);
+            return $this->respondError('Plan not found', 404);
         }
 
         // אין למחוק תוכנית שיש לה מנויים פעילים
@@ -168,15 +168,15 @@ class PlansController extends BaseApiController
             ->countAllResults();
 
         if ($activeSubscriptions > 0) {
-            return $this->respondError("לא ניתן למחוק תוכנית עם {$activeSubscriptions} מנויים פעילים", 409);
+            return $this->respondError("A plan with {$activeSubscriptions} active subscriptions cannot be deleted", 409);
         }
 
         try {
             $this->planModel->delete($id);
-            return $this->respondSuccess(null, 'תוכנית נמחקה בהצלחה');
+            return $this->respondSuccess(null, 'Plan deleted successfully');
         } catch (\Exception $e) {
             log_message('error', 'Failed to delete plan: ' . $e->getMessage());
-            return $this->respondError('שגיאה במחיקת התוכנית', 500);
+            return $this->respondError('Failed to delete the plan', 500);
         }
     }
 
@@ -191,10 +191,10 @@ class PlansController extends BaseApiController
 
         $plan = $this->planModel->find($id);
         if (!$plan) {
-            return $this->respondError('תוכנית לא נמצאה', 404);
+            return $this->respondError('Plan not found', 404);
         }
 
         // TODO: implement actual PayPal sync when needed
-        return $this->respondSuccess(['plan_id' => $id], 'סנכרון ל-PayPal הושלם');
+        return $this->respondSuccess(['plan_id' => $id], 'PayPal sync completed');
     }
 }

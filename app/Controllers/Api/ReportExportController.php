@@ -21,7 +21,7 @@ class ReportExportController extends BaseApiController
         $payload = $this->request->getJSON(true) ?? [];
         $reportUuids = $payload['report_uuids'] ?? null;
         if (!is_array($reportUuids)) {
-            return $this->respondError('יש לשלוח רשימת דוחות', 400);
+            return $this->respondError('A list of reports must be provided', 400);
         }
 
         $reportUuids = array_values(array_unique(array_filter(array_map(
@@ -29,20 +29,20 @@ class ReportExportController extends BaseApiController
             $reportUuids
         ))));
         if ($reportUuids === []) {
-            return $this->respondError('לא נבחרו דוחות לייצוא', 400);
+            return $this->respondError('No reports were selected for export', 400);
         }
         if (count($reportUuids) > self::MAX_REPORTS_PER_EXPORT) {
-            return $this->respondError('ניתן לייצא עד 500 דוחות בכל פעם', 422);
+            return $this->respondError('You can export up to 500 reports at a time', 422);
         }
         foreach ($reportUuids as $uuid) {
             if (!Uuid::isValid($uuid)) {
-                return $this->respondError('רשימת הדוחות אינה תקינה', 400);
+                return $this->respondError('The list of reports is invalid', 400);
             }
         }
 
         $reports = $this->loadAccessibleReports($reportUuids, $user);
         if (count($reports) !== count($reportUuids)) {
-            return $this->respondError('אחד או יותר מהדוחות לא נמצאו או שאינם מורשים לצפייה', 404);
+            return $this->respondError('One or more of the reports were not found or you are not allowed to view them', 404);
         }
 
         $order = array_flip($reportUuids);
@@ -64,7 +64,7 @@ class ReportExportController extends BaseApiController
                 ->setFileName($export['file_name']);
         } catch (\Throwable $error) {
             log_message('error', 'Excel export failed: {message}', ['message' => $error->getMessage()]);
-            return $this->respondError('שגיאה ביצירת קובץ Excel', 500);
+            return $this->respondError('Failed to create the Excel file', 500);
         }
     }
 

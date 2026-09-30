@@ -3,7 +3,7 @@
         <v-card class="invite-card" elevation="0">
             <div class="invite-header">
                 <v-icon size="40" color="white">mdi-account-multiple-plus</v-icon>
-                <h1>SimpleAI</h1>
+                <h1>inspectoAI</h1>
             </div>
 
             <div class="invite-body">

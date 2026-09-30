@@ -35,6 +35,14 @@
                         class="custom-field" />
                 </div>
 
+                <!-- Claim number -->
+                <div class="form-group">
+                    <label class="field-label">{{ $t('report.create.claimNumber') }}</label>
+                    <v-text-field v-model="formData.claim_number" variant="outlined" density="comfortable"
+                        :placeholder="$t('report.create.claimNumberPlaceholder')" persistent-placeholder hide-details
+                        class="custom-field" />
+                </div>
+
                 <!-- מספר טלפון -->
                 <div class="form-group">
                     <label class="field-label">{{ $t('report.create.phone') }}</label>
@@ -203,6 +211,14 @@
                         class="custom-field" />
                 </div>
 
+                <!-- Conclusions -->
+                <div class="form-group">
+                    <label class="field-label">{{ $t('report.create.conclusions') }}</label>
+                    <v-textarea v-model="formData.conclusions" rows="4" variant="outlined"
+                        :placeholder="$t('report.create.conclusionsPlaceholder')" persistent-placeholder hide-details
+                        class="custom-field" />
+                </div>
+
                 <!-- חתימה -->
                 <div class="form-group">
                     <label class="field-label">{{ $t('report.create.signature') }}</label>
@@ -344,6 +360,7 @@ const formData = ref({
     title: "",
     file_name: "",
     client_name: "",
+    claim_number: "",
     phone: "",
     purpose: "",
     address: "",
@@ -358,6 +375,7 @@ const formData = ref({
     structure_image: "",
     documents_reviewed: "",
     notes: "",
+    conclusions: "",
     client_signature: "",
     signature_method: "draw", // 'draw' or 'upload'
 });
@@ -462,6 +480,7 @@ watch(
                 title: newReport.title || "",
                 file_name: newReport.file_name || "",
                 client_name: newReport.client_name || "",
+                claim_number: newReport.claim_number || "",
                 phone: newReport.phone || "",
                 purpose: newReport.purpose || "",
                 address: newReport.address || "",
@@ -476,6 +495,7 @@ watch(
                 structure_image: newReport.structure_image || "",
                 documents_reviewed: newReport.documents_reviewed || "",
                 notes: newReport.notes || "",
+                conclusions: newReport.conclusions || "",
                 client_signature: newReport.client_signature || "",
                 signature_method: "draw",
             };
@@ -542,6 +562,7 @@ const loadReport = async () => {
                 title: report.title || "",
                 file_name: report.file_name || "",
                 client_name: report.client_name || "",
+                claim_number: report.claim_number || "",
                 phone: report.phone || "",
                 purpose: report.purpose || "",
                 address: report.address || "",
@@ -556,6 +577,7 @@ const loadReport = async () => {
                 structure_image: report.structure_image || "",
                 documents_reviewed: report.documents_reviewed || "",
                 notes: report.notes || "",
+                conclusions: report.conclusions || "",
                 client_signature: report.client_signature || "",
                 signature_method: "draw",
             };
@@ -586,6 +608,7 @@ const submit = async () => {
             title: formData.value.title,
             file_name: formData.value.file_name,
             client_name: formData.value.client_name || null,
+            claim_number: formData.value.claim_number || null,
             phone: formData.value.phone || null,
             purpose: formData.value.purpose || null,
             address: formData.value.address || null,
@@ -600,6 +623,7 @@ const submit = async () => {
             structure_image: formData.value.structure_image || null,
             documents_reviewed: formData.value.documents_reviewed || null,
             notes: formData.value.notes || null,
+            conclusions: formData.value.conclusions || null,
             client_signature: formData.value.client_signature || null,
         };
 

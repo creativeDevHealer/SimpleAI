@@ -1,13 +1,18 @@
 <template>
     <div class="palette" :class="{ 'palette--vertical': vertical }" role="toolbar" :aria-label="$t('quotes.drawing.palette')">
         <button v-for="tool in tools" :key="tool.key" type="button" class="palette-tool"
-            :class="{ 'palette-tool--on': modelValue === tool.key }" :title="tool.label" :aria-pressed="modelValue === tool.key"
+            :class="{ 'palette-tool--on': modelValue === tool.key }" :title="tool.hint || tool.label" :aria-pressed="modelValue === tool.key"
             @click="$emit('update:modelValue', tool.key)">
             <span class="palette-icon" :style="tool.color ? { '--tool-color': tool.color } : null">
                 <v-icon size="20">{{ tool.icon }}</v-icon>
             </span>
             <span class="palette-label">{{ tool.label }}</span>
         </button>
+        <!-- Moving an element is a drag, not a tool, so the vertical palette says so. -->
+        <p v-if="vertical && modelValue === 'select'" class="palette-hint">
+            <v-icon size="14">mdi-arrow-all</v-icon>
+            <span>{{ $t('quotes.drawing.tools.selectHint') }}</span>
+        </p>
     </div>
 </template>
 
@@ -31,7 +36,7 @@ const { t } = useI18n()
 const typeName = (type) => (props.locale === 'he' && type.name_he ? type.name_he : type.name_en)
 
 const tools = computed(() => [
-    { key: 'select', icon: 'mdi-cursor-default-outline', label: t('quotes.drawing.tools.select') },
+    { key: 'select', icon: 'mdi-cursor-default-outline', label: t('quotes.drawing.tools.select'), hint: t('quotes.drawing.tools.selectHint') },
     ...props.types.map((type) => ({
         key: type.code,
         icon: type.icon || 'mdi-shape-outline',
@@ -117,5 +122,18 @@ const tools = computed(() => [
 
 .palette--vertical .palette-label {
     max-width: none;
+}
+
+.palette-hint {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: flex-start;
+    gap: 5px;
+    margin: 2px 0 0;
+    padding: 6px 8px;
+    border-top: 1px solid #f0f1f3;
+    font-size: 11.5px;
+    line-height: 1.35;
+    color: #6b7280;
 }
 </style>

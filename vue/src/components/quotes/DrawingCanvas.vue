@@ -84,6 +84,12 @@
                 <g v-if="!readonly">
                     <circle v-for="h in handles" :key="h.key" class="dc-handle" :data-handle="h.key" :cx="h.x" :cy="h.y" r="8" />
                 </g>
+                <!-- Grip that makes "you can drag this" visible on the selected element -->
+                <g v-if="moveHandle" class="dc-move" data-move="1" :transform="`translate(${moveHandle.x} ${moveHandle.y})`">
+                    <title>{{ $t('quotes.drawing.moveElement') }}</title>
+                    <circle r="15" />
+                    <path :d="MOVE_ICON" transform="translate(-9 -9) scale(0.75)" />
+                </g>
             </g>
         </svg>
 
@@ -318,6 +324,38 @@ const handles = computed(() => {
     })
 })
 
+/** mdi-arrow-all, drawn inline because SVG children can't host a <v-icon>. */
+const MOVE_ICON = 'M13,11H18L16.5,9.5L17.92,8.08L21.84,12L17.92,15.92L16.5,14.5L18,13H13V18L14.5,16.5L15.92,17.92L12,21.84L8.08,17.92L9.5,16.5L11,18V13H6L7.5,14.5L6.08,15.92L2.16,12L6.08,8.08L7.5,9.5L6,11H11V6L9.5,7.5L8.08,6.08L12,2.16L15.92,6.08L14.5,7.5L13,6V11Z'
+
+/**
+ * Dragging an element has always worked, it just wasn't visible. The grip sits
+ * on the selected element and starts the very same `move` gesture.
+ */
+const moveHandle = computed(() => {
+    // Only with the select tool: with a drawing tool active a tap starts a new
+    // element, so a grip there would promise something it can't do.
+    if (props.readonly || props.tool !== 'select') return null
+    const el = byId.value[props.selectedId]
+    if (!el) return null
+    const geometry = geometryOf(el)
+    let anchor = null
+    if (geometry === 'opening') {
+        const wall = byId.value[el.wallId]
+        const seg = wall ? openingSegment(el, wall) : null
+        if (!seg) return null
+        anchor = [(seg.start[0] + seg.end[0]) / 2, (seg.start[1] + seg.end[1]) / 2]
+    } else {
+        const pts = elPoints(el)
+        if (!pts.length) return null
+        anchor = geometry === 'line'
+            ? [(pts[0][0] + pts[pts.length - 1][0]) / 2, (pts[0][1] + pts[pts.length - 1][1]) / 2]
+            : polygonCentroid(pts)
+    }
+    const [x, y] = toScreen(anchor)
+    // A point element already has a vertex handle where it sits; lift the grip clear of it.
+    return { x, y: geometry === 'point' ? y - 28 : y }
+})
+
 // ── Snapping ────────────────────────────────────────────────────────────────
 
 function snapPoint(model, { from = null, pool = elements.value, skip = null } = {}) {
@@ -451,6 +489,25 @@ function placePoint(p) {
 const pointers = new Map()
 let gesture = null
 
+/**
+ * Start dragging an element. `instant` skips the 4px threshold: the threshold
+ * exists so a tap on the element body still counts as a plain select, but the
+ * move grip has no other job, so it should follow the finger straight away.
+ */
+function beginMove(id, model, local, { instant = false } = {}) {
+    const el = byId.value[id]
+    if (!el) return
+    let grab = 0
+    if (geometryOf(el) === 'opening') {
+        const wall = byId.value[el.wallId]
+        if (wall) {
+            const pts = elPoints(wall)
+            grab = projectOnSegment(model, pts[0], pts[pts.length - 1]).along - (Number(el.offset) || 0)
+        }
+    }
+    gesture = { kind: 'move', id, start: model, startLocal: local, base: elements.value, grab, latest: null, moved: instant }
+}
+
 function onDown(ev) {
     if (ev.button !== undefined && ev.button > 0 && ev.pointerType === 'mouse') {
         // Right/middle mouse button pans.
@@ -481,6 +538,7 @@ function onDown(ev) {
     const model = toModel(local)
     const target = ev.target
     const handle = target.closest?.('[data-handle]')
+    const moveGrip = target.closest?.('[data-move]')
     const dim = target.closest?.('[data-dim]')
     const elNode = target.closest?.('[data-id]')
     const noteNode = target.closest?.('[data-note]')
@@ -496,6 +554,10 @@ function onDown(ev) {
     }
 
     if (props.tool === 'select') {
+        if (moveGrip && props.selectedId) {
+            beginMove(props.selectedId, model, local, { instant: true })
+            return
+        }
         if (handle) {
             const [id, index] = handle.getAttribute('data-handle').split(':')
             const el = byId.value[id]
@@ -511,16 +573,7 @@ function onDown(ev) {
         if (elNode) {
             const id = elNode.getAttribute('data-id')
             emit('select', id)
-            const el = byId.value[id]
-            let grab = 0
-            if (geometryOf(el) === 'opening') {
-                const wall = byId.value[el.wallId]
-                if (wall) {
-                    const pts = elPoints(wall)
-                    grab = projectOnSegment(model, pts[0], pts[pts.length - 1]).along - (Number(el.offset) || 0)
-                }
-            }
-            gesture = { kind: 'move', id, start: model, startLocal: local, base: elements.value, grab, latest: null, moved: false }
+            beginMove(id, model, local)
             return
         }
         emit('select', null)
@@ -854,6 +907,25 @@ onBeforeUnmount(() => resizeObserver?.disconnect())
     stroke: #16a34a;
     stroke-width: 2.5;
     cursor: grab;
+}
+
+.dc-move {
+    cursor: move;
+}
+
+.dc-move circle {
+    fill: #16a34a;
+    stroke: #ffffff;
+    stroke-width: 2.5;
+}
+
+.dc-move path {
+    fill: #ffffff;
+    pointer-events: none;
+}
+
+.dc-move:active circle {
+    fill: #15803d;
 }
 
 .dc-zoom {

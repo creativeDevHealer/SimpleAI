@@ -55,7 +55,7 @@ class AdminCategoryController extends BaseApiController
 
         $category = $this->categoryModel->find($id);
         if (!$category) {
-            return $this->respondError('קטגוריה לא נמצאה', 404);
+            return $this->respondError('Category not found', 404);
         }
 
         return $this->respondSuccess($category);
@@ -73,7 +73,7 @@ class AdminCategoryController extends BaseApiController
 
         // Validation
         if (empty($data['name'])) {
-            return $this->respondError('שם הקטגוריה הוא שדה חובה', 400);
+            return $this->respondError('Category name is required', 400);
         }
 
         $categoryData = [
@@ -89,10 +89,10 @@ class AdminCategoryController extends BaseApiController
             $newId = $this->categoryModel->getInsertID();
             $category = $this->categoryModel->find($newId);
 
-            return $this->respondSuccess($category, 'קטגוריה נוצרה בהצלחה', 201);
+            return $this->respondSuccess($category, 'Category created successfully', 201);
         } catch (\Exception $e) {
             log_message('error', 'Failed to create category: ' . $e->getMessage());
-            return $this->respondError('שגיאה ביצירת הקטגוריה', 500);
+            return $this->respondError('Failed to create the category', 500);
         }
     }
 
@@ -106,7 +106,7 @@ class AdminCategoryController extends BaseApiController
 
         $category = $this->categoryModel->find($id);
         if (!$category) {
-            return $this->respondError('קטגוריה לא נמצאה', 404);
+            return $this->respondError('Category not found', 404);
         }
 
         $data = $this->request->getJSON(true) ?? $this->request->getPost();
@@ -127,17 +127,17 @@ class AdminCategoryController extends BaseApiController
         }
 
         if (empty($updateData)) {
-            return $this->respondError('אין נתונים לעדכון', 400);
+            return $this->respondError('No data to update', 400);
         }
 
         try {
             $this->categoryModel->update($id, $updateData);
             $updatedCategory = $this->categoryModel->find($id);
 
-            return $this->respondSuccess($updatedCategory, 'קטגוריה עודכנה בהצלחה');
+            return $this->respondSuccess($updatedCategory, 'Category updated successfully');
         } catch (\Exception $e) {
             log_message('error', 'Failed to update category: ' . $e->getMessage());
-            return $this->respondError('שגיאה בעדכון הקטגוריה', 500);
+            return $this->respondError('Failed to update the category', 500);
         }
     }
 
@@ -164,15 +164,15 @@ class AdminCategoryController extends BaseApiController
             ]);
 
             if ($response === false) {
-                return $this->respondError('שגיאה בשליחת עדכון WebSocket', 500);
+                return $this->respondError('Failed to send the WebSocket update', 500);
             }
 
             return $this->respondSuccess([
                 'categories_count' => count($categories),
-            ], 'קטגוריות נדחפו בהצלחה לכל המשתמשים');
+            ], 'Categories pushed successfully to all users');
         } catch (\Exception $e) {
             log_message('error', 'Failed to push categories: ' . $e->getMessage());
-            return $this->respondError('שגיאה בדחיפת הקטגוריות', 500);
+            return $this->respondError('Failed to push the categories', 500);
         }
     }
 
@@ -186,15 +186,15 @@ class AdminCategoryController extends BaseApiController
 
         $category = $this->categoryModel->find($id);
         if (!$category) {
-            return $this->respondError('קטגוריה לא נמצאה', 404);
+            return $this->respondError('Category not found', 404);
         }
 
         try {
             $this->categoryModel->delete($id);
-            return $this->respondSuccess(null, 'קטגוריה נמחקה בהצלחה');
+            return $this->respondSuccess(null, 'Category deleted successfully');
         } catch (\Exception $e) {
             log_message('error', 'Failed to delete category: ' . $e->getMessage());
-            return $this->respondError('שגיאה במחיקת הקטגוריה', 500);
+            return $this->respondError('Failed to delete the category', 500);
         }
     }
 }

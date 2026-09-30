@@ -69,6 +69,11 @@
                 <span class="qc-icon"><v-icon size="20" color="white">mdi-account-group-outline</v-icon></span>
                 <span class="qc-label">{{ t('report.folder.typeLabels.meeting') }}</span>
             </button>
+            <button class="quick-create-btn quick-create-btn--quote"
+                @click="router.push({ name: 'FolderView', params: { folderId: 'quotes-folder' } })">
+                <span class="qc-icon"><v-icon size="20" color="white">mdi-file-document-edit-outline</v-icon></span>
+                <span class="qc-label">{{ t('report.folder.typeLabels.quote') }}</span>
+            </button>
         </div>
 
         <div v-if="folderBootstrapPreview" class="folder-bootstrap-notice">
@@ -387,6 +392,7 @@ import { useResponseReportStore } from '../stores/responseReport'
 import { useWorkLogStore } from '../stores/workLog'
 import { useSupervisionReportStore } from '../stores/supervisionReport'
 import { useMeetingSummaryStore } from '../stores/meetingSummary'
+import { useQuotesStore } from '../stores/quotes'
 import { useAuthStore } from '../stores/auth'
 import { useFoldersStore } from '../stores/folders'
 import { useSnackbar } from '@/composables/useSnackbar'
@@ -410,6 +416,7 @@ const responseReportStore = useResponseReportStore()
 const workLogStore = useWorkLogStore()
 const supervisionReportStore = useSupervisionReportStore()
 const meetingSummaryStore = useMeetingSummaryStore()
+const quotesStore = useQuotesStore()
 const authStore = useAuthStore()
 const foldersStore = useFoldersStore()
 const { showSnackbar } = useSnackbar()
@@ -641,6 +648,7 @@ const getAllFolderReports = () => [
     ...workLogStore.workLogs.map(report => ({ ...report, reportType: 'worklog' })),
     ...supervisionReportStore.reports.map(report => ({ ...report, reportType: 'supervision' })),
     ...meetingSummaryStore.reports.map(report => ({ ...report, reportType: 'meeting' })),
+    ...quotesStore.quotes.map(quote => ({ ...quote, reportType: 'quote' })),
 ]
 
 const loadFolders = async () => {
@@ -1097,6 +1105,7 @@ onMounted(async () => {
             workLogStore.loadWorkLogs(),
             supervisionReportStore.loadReports(),
             meetingSummaryStore.loadReports(),
+            quotesStore.loadQuotes(),
             loadFolderFileCounts(),
         ])
 
@@ -1674,6 +1683,10 @@ onUnmounted(() => {
     background: linear-gradient(135deg, #5c6bc0 0%, #3949ab 100%);
 }
 
+.quick-create-btn--quote .qc-icon {
+    background: linear-gradient(135deg, #fbbf24 0%, #d97706 100%);
+}
+
 .quick-create-btn--check:hover {
     border-color: #43a047;
     box-shadow: 0 2px 8px rgba(67, 160, 71, 0.2);
@@ -1699,6 +1712,11 @@ onUnmounted(() => {
     box-shadow: 0 2px 8px rgba(57, 73, 171, 0.2);
 }
 
+.quick-create-btn--quote:hover {
+    border-color: #d97706;
+    box-shadow: 0 2px 8px rgba(217, 119, 6, 0.2);
+}
+
 .qc-label {
     font-size: 12px;
     font-weight: 600;
@@ -1709,10 +1727,10 @@ onUnmounted(() => {
     overflow-wrap: break-word;
 }
 
-/* Narrow phones: the five report types must fit in one row */
+/* Narrow phones: the six document types must fit in one row */
 @media (max-width: 480px) {
     .quick-create-row {
-        gap: 6px;
+        gap: 5px;
     }
 
     .quick-create-btn {
@@ -1721,13 +1739,13 @@ onUnmounted(() => {
     }
 
     .qc-icon {
-        width: 36px;
-        height: 36px;
-        border-radius: 11px;
+        width: 32px;
+        height: 32px;
+        border-radius: 10px;
     }
 
     .qc-label {
-        font-size: 10.5px;
+        font-size: 10px;
     }
 }
 

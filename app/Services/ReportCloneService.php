@@ -34,7 +34,7 @@ class ReportCloneService
             throw new \RuntimeException('Target report UUID already exists: ' . $targetUuid);
         }
 
-        $title = $options['title'] ?? (($sourceReport['title'] ?? 'דוח') . ' - עותק');
+        $title = $options['title'] ?? (($sourceReport['title'] ?? 'Report') . ' - Copy');
         $fileName = $options['file_name'] ?? (($sourceReport['file_name'] ?? 'report') . '_copy');
         $status = $options['status'] ?? 'draft';
         $now = date('Y-m-d H:i:s');

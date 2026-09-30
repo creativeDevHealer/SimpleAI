@@ -2,7 +2,7 @@ import { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: "com.simpleai.app",
-  appName: "SimpleAI",
+  appName: "inspectoAI",
   webDir: "./public",
   bundledWebRuntime: false,
   //loggingBehavior: 'none', // כיבוי לוגים של Capacitor

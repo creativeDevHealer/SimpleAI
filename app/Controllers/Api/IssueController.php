@@ -176,7 +176,7 @@ class IssueController extends BaseApiController
 
         $report = $this->loadReportScoped($user, $reportIdOrUuid);
 
-        if (!$report) return $this->respondError('דוח לא נמצא', 404);
+        if (!$report) return $this->respondError('Report not found', 404);
 
         // משתמשים ב-ID המספרי לשאילתות
         $reportId = $report['id'];
@@ -216,16 +216,16 @@ class IssueController extends BaseApiController
             $issueId = $issueIdOrUuid;
         } else {
             $issue = $this->issueModel->where('uuid', $issueIdOrUuid)->first();
-            if (!$issue) return $this->respondError('תקלה לא נמצאה', 404);
+            if (!$issue) return $this->respondError('Issue not found', 404);
             $issueId = $issue['id'];
         }
 
         $issue = $this->issueModel->getFullIssue($issueId);
-        if (!$issue) return $this->respondError('תקלה לא נמצאה', 404);
+        if (!$issue) return $this->respondError('Issue not found', 404);
 
         $report = $this->loadReportScoped($user, $issue['report_id']);
         if (!$report || !$this->canAccessIssue($user, $issue)) {
-            return $this->respondError('אין הרשאה לצפות בתקלה זו', 403);
+            return $this->respondError('You do not have permission to view this issue', 403);
         }
 
         $issue['total_cost'] = $this->issueModel->calculateCost($issueId);
@@ -238,26 +238,26 @@ class IssueController extends BaseApiController
         $user = $this->checkToken();
         if (!$user) return $this->respondUnauthorized();
         if (!$this->canViewAllIssues($user)) {
-            return $this->respondForbidden('אין לך הרשאה לשלוח התראות שיוך');
+            return $this->respondForbidden('You do not have permission to send assignment notifications');
         }
 
         $issue = is_numeric($issueIdOrUuid)
             ? $this->issueModel->find($issueIdOrUuid)
             : $this->issueModel->where('uuid', $issueIdOrUuid)->first();
 
-        if (!$issue) return $this->respondError('תקלה לא נמצאה', 404);
+        if (!$issue) return $this->respondError('Issue not found', 404);
 
         $report = $this->loadReportScoped($user, $issue['report_id'], false);
         if (!$report) {
-            return $this->respondForbidden('אין לך הרשאה לשלוח התראה עבור תקלה זו');
+            return $this->respondForbidden('You do not have permission to send a notification for this issue');
         }
 
         $assignedUserId = (int) ($issue['assigned_user_id'] ?? 0);
         if ($assignedUserId <= 0) {
-            return $this->respondError('לא משויך עובד לתקלה', 400);
+            return $this->respondError('No employee is assigned to this issue', 400);
         }
         if (!empty($issue['assignment_email_queued_at']) && empty($issue['assignment_email_sent_at'])) {
-            return $this->respondError('התראת השיוך כבר ממתינה לשליחה', 409);
+            return $this->respondError('The assignment notification is already queued for sending', 409);
         }
 
         $notificationService = new IssueAssignmentNotificationService();
@@ -267,12 +267,12 @@ class IssueController extends BaseApiController
         );
 
         if (!$queued) {
-            return $this->respondError('לא ניתן היה להוסיף את ההתראה לתור השליחה', 500);
+            return $this->respondError('The notification could not be added to the send queue', 500);
         }
 
         return $this->respondSuccess([
             'assigned_user_id' => $assignedUserId,
-        ], 'התראת השיוך נשלחה מחדש');
+        ], 'The assignment notification was resent');
     }
 
     /**
@@ -283,7 +283,7 @@ class IssueController extends BaseApiController
         $user = $this->checkToken();
         if (!$user) return $this->respondError('Unauthorized', 401);
         if (!$this->userHasPermission($user, Permissions::EDIT_REPORTS)) {
-            return $this->respondForbidden('אין לך הרשאה לערוך דוחות');
+            return $this->respondForbidden('You do not have permission to edit reports');
         }
 
         $data = $this->request->getJSON(true);
@@ -291,11 +291,11 @@ class IssueController extends BaseApiController
         // Validation
         // הלקוח שולח report_uuid ולא report_id
         if (empty($data['report_uuid']) && empty($data['report_id'])) {
-            return $this->respondError('מזהה הדוח הוא שדה חובה', 400);
+            return $this->respondError('Report ID is required', 400);
         }
 
         if (empty($data['category_name'])) {
-            return $this->respondError('שם הקטגוריה הוא שדה חובה', 400);
+            return $this->respondError('Category name is required', 400);
         }
 
         // if (empty($data['name'])) {
@@ -304,7 +304,7 @@ class IssueController extends BaseApiController
 
         // הלקוח חייב לשלוח UUID
         if (empty($data['uuid'])) {
-            return $this->respondError('UUID חסר - יש לעדכן את האפליקציה', 400);
+            return $this->respondError('Missing UUID - please update the application', 400);
         }
 
         // בדיקת duplicate לפי UUID
@@ -314,7 +314,7 @@ class IssueController extends BaseApiController
                 'issue_id' => $existingIssue['id'],
                 'uuid' => $existingIssue['uuid'],
                 'already_exists' => true
-            ], 'התקלה כבר קיימת במערכת');
+            ], 'The issue already exists');
         }
 
         // מציאת הדוח לפי UUID (אם נשלח) או ID
@@ -322,27 +322,27 @@ class IssueController extends BaseApiController
         if (!empty($data['report_uuid'])) {
             $report = $this->loadReportScoped($user, $data['report_uuid'], false);
             if (!$report) {
-                return $this->respondError('דוח לא נמצא', 404);
+                return $this->respondError('Report not found', 404);
             }
         } else {
             // Backwards compatibility - תמיכה ב-report_id ישיר
             $report = $this->loadReportScoped($user, $data['report_id'], false);
             if (!$report) {
-                return $this->respondError('דוח לא נמצא', 404);
+                return $this->respondError('Report not found', 404);
             }
         }
 
         if (!$this->validateAssignee($user, $data['assigned_user_id'] ?? null)) {
-            return $this->respondError('חבר הארגון שנבחר אינו תקין', 400);
+            return $this->respondError('The selected organization member is invalid', 400);
         }
         if (!empty($data['assigned_user_id']) && !$this->canViewAllIssues($user)) {
-            return $this->respondForbidden('אין לך הרשאה לשייך תקלות');
+            return $this->respondForbidden('You do not have permission to assign issues');
         }
 
         $allowedControlStatuses = ['valid', 'invalid', 'needs-improvement', 'not-relevant', 'not-display'];
         $controlStatus = $data['control_status'] ?? 'not-display';
         if (!in_array($controlStatus, $allowedControlStatuses, true)) {
-            return $this->respondError('סטטוס הבקרה אינו תקין', 400);
+            return $this->respondError('The control status is invalid', 400);
         }
 
         // התחלת Transaction
@@ -522,6 +522,9 @@ class IssueController extends BaseApiController
                                 'original_path' => $originalPath,
                                 'is_edited' => !empty($originalPath) ? 1 : 0,
                                 'caption' => $image['caption'] ?? '',
+                                'captured_lat' => $image['captured_lat'] ?? null,
+                                'captured_lng' => $image['captured_lng'] ?? null,
+                                'captured_at' => $image['captured_at'] ?? null,
                                 'deleted_at' => $image['deleted_at'] ?? null
                             ]);
 
@@ -545,7 +548,7 @@ class IssueController extends BaseApiController
             // זה יכול לקרות במקרים נדירים של בעיות connection או שגיאות DB ברמה נמוכה
             if ($db->transStatus() === false) {
                 log_message('error', 'Transaction failed but no exception was thrown');
-                return $this->respondError('שגיאה בשמירת התקלה לבסיס הנתונים', 500);
+                return $this->respondError('Failed to save the issue to the database', 500);
             }
 
             // קבלת התקלה המלאה עם כל הנתונים (category_name, defects, images וכו')
@@ -559,7 +562,7 @@ class IssueController extends BaseApiController
                 );
             }
 
-            return $this->respondSuccess($newIssue, 'התקלה נשמרה בהצלחה');
+            return $this->respondSuccess($newIssue, 'Issue saved successfully');
         } catch (\Exception $e) {
             // במקרה של שגיאה - transComplete() תבצע ROLLBACK אוטומטי
             $db->transComplete();
@@ -568,7 +571,7 @@ class IssueController extends BaseApiController
             log_message('error', 'Stack trace: ' . $e->getTraceAsString());
 
             return $this->respondError(
-                'שגיאה בשמירת התקלה: ' . $e->getMessage(),
+                'Failed to save the issue: ' . $e->getMessage(),
                 500
             );
         }
@@ -582,7 +585,7 @@ class IssueController extends BaseApiController
         $user = $this->checkToken();
         if (!$user) return $this->respondError('Unauthorized', 401);
         if (!$this->userHasPermission($user, Permissions::EDIT_REPORTS)) {
-            return $this->respondForbidden('אין לך הרשאה לערוך דוחות');
+            return $this->respondForbidden('You do not have permission to edit reports');
         }
 
         // תמיכה גם ב-ID מספרי וגם ב-UUID
@@ -592,13 +595,13 @@ class IssueController extends BaseApiController
             $issue = $this->issueModel->where('uuid', $issueIdOrUuid)->first();
         }
 
-        if (!$issue) return $this->respondError('תקלה לא נמצאה', 404);
+        if (!$issue) return $this->respondError('Issue not found', 404);
 
         $issueId = $issue['id'];
 
         $report = $this->loadReportScoped($user, $issue['report_id']);
         if (!$report || !$this->canAccessIssue($user, $issue)) {
-            return $this->respondError('אין הרשאה לעדכן תקלה זו', 403);
+            return $this->respondError('You do not have permission to update this issue', 403);
         }
 
         $data = $this->request->getJSON(true);
@@ -607,14 +610,14 @@ class IssueController extends BaseApiController
             array_key_exists('assigned_user_id', $data)
             && !$this->validateAssignee($user, $data['assigned_user_id'])
         ) {
-            return $this->respondError('חבר הארגון שנבחר אינו תקין', 400);
+            return $this->respondError('The selected organization member is invalid', 400);
         }
 
         if (
             array_key_exists('control_status', $data)
             && !in_array($data['control_status'], ['valid', 'invalid', 'needs-improvement', 'not-relevant', 'not-display'], true)
         ) {
-            return $this->respondError('סטטוס הבקרה אינו תקין', 400);
+            return $this->respondError('The control status is invalid', 400);
         }
 
         $db = \Config\Database::connect();
@@ -870,6 +873,9 @@ class IssueController extends BaseApiController
                                 'original_path' => $originalPath,
                                 'is_edited' => !empty($originalPath) ? 1 : 0,
                                 'caption' => $image['caption'] ?? '',
+                                'captured_lat' => $image['captured_lat'] ?? null,
+                                'captured_lng' => $image['captured_lng'] ?? null,
+                                'captured_at' => $image['captured_at'] ?? null,
                                 'deleted_at' => $image['deleted_at'] ?? null
                             ]);
                         }
@@ -892,7 +898,7 @@ class IssueController extends BaseApiController
                 log_message('error', 'DB Error: ' . json_encode($dbError));
                 log_message('error', 'Issue ID: ' . $issueId);
                 log_message('error', 'Update Data: ' . json_encode($updateData));
-                return $this->respondError('שגיאה בעדכון התקלה בבסיס הנתונים', 500);
+                return $this->respondError('Failed to update the issue in the database', 500);
             }
 
             // קבלת התקלה המלאה עם כל הנתונים (category_name, defects, images וכו')
@@ -906,7 +912,7 @@ class IssueController extends BaseApiController
                 );
             }
 
-            return $this->respondSuccess($updatedIssue, 'התקלה עודכנה בהצלחה');
+            return $this->respondSuccess($updatedIssue, 'Issue updated successfully');
         } catch (\Exception $e) {
             // במקרה של שגיאה - transComplete() תבצע ROLLBACK אוטומטי
             $db->transComplete();
@@ -915,7 +921,7 @@ class IssueController extends BaseApiController
             log_message('error', 'Stack trace: ' . $e->getTraceAsString());
 
             return $this->respondError(
-                'שגיאה בעדכון התקלה: ' . $e->getMessage(),
+                'Failed to update the issue: ' . $e->getMessage(),
                 500
             );
         }
@@ -929,7 +935,7 @@ class IssueController extends BaseApiController
         $user = $this->checkToken();
         if (!$user) return $this->respondError('Unauthorized', 401);
         if (!$this->userHasPermission($user, Permissions::EDIT_REPORTS)) {
-            return $this->respondForbidden('אין לך הרשאה לערוך דוחות');
+            return $this->respondForbidden('You do not have permission to edit reports');
         }
 
         // תמיכה גם ב-ID מספרי וגם ב-UUID
@@ -939,13 +945,13 @@ class IssueController extends BaseApiController
             $issue = $this->issueModel->where('uuid', $issueIdOrUuid)->first();
         }
 
-        if (!$issue) return $this->respondError('תקלה לא נמצאה', 404);
+        if (!$issue) return $this->respondError('Issue not found', 404);
 
         $issueId = $issue['id'];
 
         $report = $this->loadReportScoped($user, $issue['report_id']);
         if (!$report || !$this->canAccessIssue($user, $issue)) {
-            return $this->respondError('אין הרשאה למחוק תקלה זו', 403);
+            return $this->respondError('You do not have permission to delete this issue', 403);
         }
 
         try {
@@ -980,10 +986,10 @@ class IssueController extends BaseApiController
             // עדכון synced של הדוח
             $this->reportModel->update($issue['report_id'], ['synced' => 0]);
 
-            return $this->respondSuccess(null, 'התקלה נמחקה בהצלחה');
+            return $this->respondSuccess(null, 'Issue deleted successfully');
         } catch (\Exception $e) {
             log_message('error', 'Error deleting issue: ' . $e->getMessage());
-            return $this->respondError('שגיאה במחיקת התקלה: ' . $e->getMessage(), 500);
+            return $this->respondError('Failed to delete the issue: ' . $e->getMessage(), 500);
         }
     }
 
@@ -1000,26 +1006,26 @@ class IssueController extends BaseApiController
         $description = trim((string)($data['description'] ?? ''));
 
         if ($description === '') {
-            return $this->respondError('חסר תיאור הבעיה', 400);
+            return $this->respondError('The problem description is missing', 400);
         }
 
         $wordCount = $this->countWords($description);
         if ($wordCount > 100) {
-            return $this->respondError('תיאור הבעיה מוגבל ל-100 מילים', 400);
+            return $this->respondError('The problem description is limited to 100 words', 400);
         }
 
         $apiKey = $this->getSetting('api_key', '');
         $aiPrompt = $this->getSetting('ai_prompt', '');
 
         if ($apiKey === '' || $aiPrompt === '') {
-            return $this->respondError('הגדרות AI חסרות במערכת', 500);
+            return $this->respondError('The AI settings are missing', 500);
         }
 
         try {
             $result = $this->gptService->generateIssueFields($description, $aiPrompt, $apiKey);
 
             if (empty($result['defect']) && empty($result['recommendation']) && empty($result['location'])) {
-                return $this->respondError('תשובת AI לא תקינה', 500);
+                return $this->respondError('Invalid AI response', 500);
             }
 
             return $this->respondSuccess($result, 'AI response generated');
@@ -1027,14 +1033,14 @@ class IssueController extends BaseApiController
             log_message('error', 'AI generate issue error: ' . $e->getMessage());
 
             if ($e->getCode() === 429) {
-                return $this->respondError('שירות ה-AI אינו זמין כרגע עקב מגבלת שימוש. נסו שוב מאוחר יותר או פנו למנהל המערכת', 429);
+                return $this->respondError('The AI service is currently unavailable due to a usage limit. Please try again later or contact the system administrator', 429);
             }
 
             if (in_array($e->getCode(), [401, 403], true)) {
-                return $this->respondError('החיבור לשירות ה-AI אינו מוגדר כראוי. יש לפנות למנהל המערכת', 503);
+                return $this->respondError('The connection to the AI service is not configured correctly. Please contact the system administrator', 503);
             }
 
-            return $this->respondError('שגיאה ביצירת טקסט התקלה', 500);
+            return $this->respondError('Failed to generate the issue text', 500);
         }
     }
 
@@ -1151,29 +1157,29 @@ class IssueController extends BaseApiController
             $type = $this->request->getPost('type') ?: 'issue_image';
 
             if (empty($issueUuid)) {
-                return $this->respondError('חסר UUID של התקלה', 400);
+                return $this->respondError('The issue UUID is missing', 400);
             }
 
             // קבלת קובץ התמונה
             $image = $this->request->getFile('image');
             if (!$image || !$image->isValid()) {
-                return $this->respondError('לא הועלתה תמונה תקינה', 400);
+                return $this->respondError('No valid image was uploaded', 400);
             }
 
             // בדיקת סוג קובץ
             if (!in_array($image->getMimeType(), ['image/jpeg', 'image/png', 'image/jpg'])) {
-                return $this->respondError('סוג קובץ לא נתמך. רק JPG/PNG', 400);
+                return $this->respondError('Unsupported file type. Only JPG/PNG are allowed', 400);
             }
 
             // בדיקת גודל (מקסימום 10MB)
             if ($image->getSize() > 10 * 1024 * 1024) {
-                return $this->respondError('הקובץ גדול מדי. מקסימום 10MB', 400);
+                return $this->respondError('The file is too large. Maximum 10MB', 400);
             }
 
             // קבלת פרטי התקלה
             $issue = $this->issueModel->where('uuid', $issueUuid)->first();
             if (!$issue) {
-                return $this->respondError('התקלה לא נמצאה', 404);
+                return $this->respondError('Issue not found', 404);
             }
 
             // יצירת תיקייה אם לא קיימת
@@ -1219,10 +1225,10 @@ class IssueController extends BaseApiController
                 'image_url' => base_url($relativePath),
                 'original_path' => $originalPath,
                 'uuid' => $imageData['uuid']
-            ], 'התמונה הועלתה בהצלחה');
+            ], 'Image uploaded successfully');
         } catch (\Exception $e) {
             log_message('error', 'Error uploading image: ' . $e->getMessage());
-            return $this->respondError('שגיאה בהעלאת התמונה: ' . $e->getMessage(), 500);
+            return $this->respondError('Failed to upload the image: ' . $e->getMessage(), 500);
         }
     }
 
@@ -1242,29 +1248,29 @@ class IssueController extends BaseApiController
             $description = $this->request->getPost('description');
 
             if (empty($issueUuid)) {
-                return $this->respondError('חסר UUID של התקלה', 400);
+                return $this->respondError('The issue UUID is missing', 400);
             }
 
             // קבלת קובץ התמונה
             $image = $this->request->getFile('image');
             if (!$image || !$image->isValid()) {
-                return $this->respondError('לא הועלתה תמונה תקינה', 400);
+                return $this->respondError('No valid image was uploaded', 400);
             }
 
             // בדיקת סוג קובץ
             if (!in_array($image->getMimeType(), ['image/jpeg', 'image/png', 'image/jpg'])) {
-                return $this->respondError('סוג קובץ לא נתמך. רק JPG/PNG', 400);
+                return $this->respondError('Unsupported file type. Only JPG/PNG are allowed', 400);
             }
 
             // בדיקת גודל (מקסימום 10MB)
             if ($image->getSize() > 10 * 1024 * 1024) {
-                return $this->respondError('הקובץ גדול מדי. מקסימום 10MB', 400);
+                return $this->respondError('The file is too large. Maximum 10MB', 400);
             }
 
             // קבלת פרטי התקלה
             $issue = $this->issueModel->where('uuid', $issueUuid)->first();
             if (!$issue) {
-                return $this->respondError('התקלה לא נמצאה', 404);
+                return $this->respondError('Issue not found', 404);
             }
 
             // יצירת תיקייה אם לא קיימת
@@ -1298,10 +1304,10 @@ class IssueController extends BaseApiController
                 'image_path' => $relativePath,
                 'image_url' => base_url($relativePath),
                 'uuid' => $standardData['uuid']
-            ], 'תמונת התקן הועלתה בהצלחה');
+            ], 'Standard image uploaded successfully');
         } catch (\Exception $e) {
             log_message('error', 'Error uploading standard image: ' . $e->getMessage());
-            return $this->respondError('שגיאה בהעלאת תמונת התקן: ' . $e->getMessage(), 500);
+            return $this->respondError('Failed to upload the standard image: ' . $e->getMessage(), 500);
         }
     }
 }

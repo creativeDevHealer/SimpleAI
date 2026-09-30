@@ -53,11 +53,11 @@ class ReorderController extends BaseApiController
         }
 
         $report = $this->loadOwnedReportByUuid((string) $reportUuid, $user);
-        if (!$report) return $this->respondError('דוח לא נמצא', 404);
+        if (!$report) return $this->respondError('Report not found', 404);
         if ($locked = $this->assertNotLocked($report)) return $locked;
 
         $orderedUuids = $this->extractOrderedUuids();
-        if ($orderedUuids === null) return $this->respondError('רשימת מזהים לא תקינה', 400);
+        if ($orderedUuids === null) return $this->respondError('Invalid list of IDs', 400);
 
         return $this->applyReorder(
             'report_categories',
@@ -80,14 +80,14 @@ class ReorderController extends BaseApiController
         }
 
         $category = $this->categoryModel->where('uuid', $categoryUuid)->where('deleted_at', null)->first();
-        if (!$category) return $this->respondError('קטגוריה לא נמצאה', 404);
+        if (!$category) return $this->respondError('Category not found', 404);
 
         $report = $this->loadOwnedReportById((int) $category['report_id'], $user);
         if (!$report) return $this->respondForbidden();
         if ($locked = $this->assertNotLocked($report)) return $locked;
 
         $orderedUuids = $this->extractOrderedUuids();
-        if ($orderedUuids === null) return $this->respondError('רשימת מזהים לא תקינה', 400);
+        if ($orderedUuids === null) return $this->respondError('Invalid list of IDs', 400);
 
         return $this->applyReorder(
             'report_issues',
@@ -110,14 +110,14 @@ class ReorderController extends BaseApiController
         }
 
         $issue = $this->issueModel->where('uuid', $issueUuid)->first();
-        if (!$issue) return $this->respondError('תקלה לא נמצאה', 404);
+        if (!$issue) return $this->respondError('Issue not found', 404);
 
         $report = $this->loadOwnedReportById((int) $issue['report_id'], $user);
         if (!$report) return $this->respondForbidden();
         if ($locked = $this->assertNotLocked($report)) return $locked;
 
         $orderedUuids = $this->extractOrderedUuids();
-        if ($orderedUuids === null) return $this->respondError('רשימת מזהים לא תקינה', 400);
+        if ($orderedUuids === null) return $this->respondError('Invalid list of IDs', 400);
 
         return $this->applyReorder(
             'issue_images',
@@ -166,7 +166,7 @@ class ReorderController extends BaseApiController
     {
         $status = $report['status'] ?? '';
         if (in_array($status, ['locked', 'signed', 'finalized'], true)) {
-            return $this->respondForbidden('לא ניתן לשנות סדר בדוח שהופק/ננעל');
+            return $this->respondForbidden('The order cannot be changed in a report that has been generated or locked');
         }
         return null;
     }
@@ -219,18 +219,18 @@ class ReorderController extends BaseApiController
         $validSet   = array_flip($validUuids);
 
         if (empty($orderedUuids)) {
-            return $this->respondError('רשימת מזהים ריקה', 400);
+            return $this->respondError('The list of IDs is empty', 400);
         }
 
         // No duplicates.
         if (count($orderedUuids) !== count(array_unique($orderedUuids))) {
-            return $this->respondError('רשימת מזהים מכילה כפילויות', 400);
+            return $this->respondError('The list of IDs contains duplicates', 400);
         }
 
         // Every submitted uuid must belong to this parent (no unknown / cross-tenant).
         foreach ($orderedUuids as $u) {
             if (!isset($validSet[$u])) {
-                return $this->respondError('מזהה שאינו שייך לפריט האב', 422);
+                return $this->respondError('The list contains an ID that does not belong to the parent item', 422);
             }
         }
 
@@ -264,12 +264,12 @@ class ReorderController extends BaseApiController
         $db->transComplete();
 
         if ($db->transStatus() === false) {
-            return $this->respondError('שגיאה בשמירת הסדר', 500);
+            return $this->respondError('Failed to save the order', 500);
         }
 
         return $this->respondSuccess(
             ['ordered_uuids' => $finalOrder],
-            'הסדר עודכן בהצלחה'
+            'Order updated successfully'
         );
     }
 }

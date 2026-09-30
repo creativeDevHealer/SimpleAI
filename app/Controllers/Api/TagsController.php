@@ -23,16 +23,16 @@ class TagsController extends BaseApiController
             // בדיקת הרשאות
             $userData = $this->checkToken();
             if (!$userData) {
-                return $this->respondUnauthorized('משתמש לא מאומת');
+                return $this->respondUnauthorized('User is not authenticated');
             }
 
             // כל המשתמשים יכולים לקבל תגיות פעילות
             $tags = $this->tagModel->getActiveTags();
 
-            return $this->respondSuccess($tags, 'תגיות נטענו בהצלחה');
+            return $this->respondSuccess($tags, 'Tags loaded successfully');
         } catch (\Exception $e) {
             log_message('error', 'Error fetching tags: ' . $e->getMessage());
-            return $this->respondError('שגיאה בטעינת תגיות', 500);
+            return $this->respondError('Failed to load tags', 500);
         }
     }
 
@@ -46,20 +46,20 @@ class TagsController extends BaseApiController
             // בדיקת הרשאות אדמין
             $userData = $this->checkToken();
             if (!$userData) {
-                return $this->respondUnauthorized('משתמש לא מאומת');
+                return $this->respondUnauthorized('User is not authenticated');
             }
 
             if (!$this->authorizeAdmin($userData)) {
-                return $this->respondError('אין הרשאה לצפייה בכל התגיות', 403);
+                return $this->respondError('You do not have permission to view all tags', 403);
             }
 
             // קבלת כל התגיות כולל מחוקות
             $tags = $this->tagModel->withDeleted()->findAll();
 
-            return $this->respondSuccess($tags, 'כל התגיות נטענו בהצלחה');
+            return $this->respondSuccess($tags, 'All tags loaded successfully');
         } catch (\Exception $e) {
             log_message('error', 'Error fetching all tags: ' . $e->getMessage());
-            return $this->respondError('שגיאה בטעינת תגיות', 500);
+            return $this->respondError('Failed to load tags', 500);
         }
     }
 
@@ -72,11 +72,11 @@ class TagsController extends BaseApiController
         try {
             $userData = $this->checkToken();
             if (!$userData) {
-                return $this->respondUnauthorized('משתמש לא מאומת');
+                return $this->respondUnauthorized('User is not authenticated');
             }
 
             if (!$this->authorizeAdmin($userData)) {
-                return $this->respondError('אין הרשאה לדחיפת תגיות', 403);
+                return $this->respondError('You do not have permission to push tags', 403);
             }
 
             $tags = $this->tagModel->getActiveTags();
@@ -88,15 +88,15 @@ class TagsController extends BaseApiController
             ]);
 
             if ($response === false) {
-                return $this->respondError('שגיאה בשליחת עדכון WebSocket', 500);
+                return $this->respondError('Failed to send the WebSocket update', 500);
             }
 
             return $this->respondSuccess([
                 'tags_count' => count($tags),
-            ], 'תגיות נדחפו בהצלחה לכל המשתמשים');
+            ], 'Tags pushed successfully to all users');
         } catch (\Exception $e) {
             log_message('error', 'Failed to push tags: ' . $e->getMessage());
-            return $this->respondError('שגיאה בדחיפת התגיות', 500);
+            return $this->respondError('Failed to push the tags', 500);
         }
     }
 
@@ -110,18 +110,18 @@ class TagsController extends BaseApiController
             // בדיקת הרשאות אדמין
             $userData = $this->checkToken();
             if (!$userData) {
-                return $this->respondUnauthorized('משתמש לא מאומת');
+                return $this->respondUnauthorized('User is not authenticated');
             }
 
             if (!$this->authorizeAdmin($userData)) {
-                return $this->respondError('אין הרשאה ליצירת תגיות', 403);
+                return $this->respondError('You do not have permission to create tags', 403);
             }
 
             $data = $this->request->getJSON(true);
 
             // ולידציה
             if (empty($data['name'])) {
-                return $this->respondError('שם התגית הוא שדה חובה', 400);
+                return $this->respondError('Tag name is required', 400);
             }
 
             // יצירת התגית
@@ -138,13 +138,13 @@ class TagsController extends BaseApiController
             ]);
 
             if ($tag) {
-                return $this->respondSuccess($tag, 'תגית נוצרה בהצלחה', 201);
+                return $this->respondSuccess($tag, 'Tag created successfully', 201);
             }
 
-            return $this->respondError('שגיאה ביצירת תגית', 500);
+            return $this->respondError('Failed to create the tag', 500);
         } catch (\Exception $e) {
             log_message('error', 'Error creating tag: ' . $e->getMessage());
-            return $this->respondError('שגיאה ביצירת תגית', 500);
+            return $this->respondError('Failed to create the tag', 500);
         }
     }
 
@@ -158,15 +158,15 @@ class TagsController extends BaseApiController
             // בדיקת הרשאות אדמין
             $userData = $this->checkToken();
             if (!$userData) {
-                return $this->respondUnauthorized('משתמש לא מאומת');
+                return $this->respondUnauthorized('User is not authenticated');
             }
 
             if (!$this->authorizeAdmin($userData)) {
-                return $this->respondError('אין הרשאה לעדכון תגיות', 403);
+                return $this->respondError('You do not have permission to update tags', 403);
             }
 
             if (!$id) {
-                return $this->respondError('מזהה תגית חסר', 400);
+                return $this->respondError('Tag ID is missing', 400);
             }
 
             $data = $this->request->getJSON(true);
@@ -174,7 +174,7 @@ class TagsController extends BaseApiController
             // בדיקה שהתגית קיימת
             $existingTag = $this->tagModel->find($id);
             if (!$existingTag) {
-                return $this->respondError('תגית לא נמצאה', 404);
+                return $this->respondError('Tag not found', 404);
             }
 
             // עדכון התגית
@@ -190,13 +190,13 @@ class TagsController extends BaseApiController
 
             if ($this->tagModel->updateTag($id, $updateData)) {
                 $updatedTag = $this->tagModel->find($id);
-                return $this->respondSuccess($updatedTag, 'תגית עודכנה בהצלחה');
+                return $this->respondSuccess($updatedTag, 'Tag updated successfully');
             }
 
-            return $this->respondError('שגיאה בעדכון תגית', 500);
+            return $this->respondError('Failed to update the tag', 500);
         } catch (\Exception $e) {
             log_message('error', 'Error updating tag: ' . $e->getMessage());
-            return $this->respondError('שגיאה בעדכון תגית', 500);
+            return $this->respondError('Failed to update the tag', 500);
         }
     }
 
@@ -210,32 +210,32 @@ class TagsController extends BaseApiController
             // בדיקת הרשאות אדמין
             $userData = $this->checkToken();
             if (!$userData) {
-                return $this->respondUnauthorized('משתמש לא מאומת');
+                return $this->respondUnauthorized('User is not authenticated');
             }
 
             if (!$this->authorizeAdmin($userData)) {
-                return $this->respondError('אין הרשאה למחיקת תגיות', 403);
+                return $this->respondError('You do not have permission to delete tags', 403);
             }
 
             if (!$id) {
-                return $this->respondError('מזהה תגית חסר', 400);
+                return $this->respondError('Tag ID is missing', 400);
             }
 
             // בדיקה שהתגית קיימת
             $existingTag = $this->tagModel->find($id);
             if (!$existingTag) {
-                return $this->respondError('תגית לא נמצאה', 404);
+                return $this->respondError('Tag not found', 404);
             }
 
             // מחיקה רכה
             if ($this->tagModel->softDeleteTag($id)) {
-                return $this->respondSuccess(null, 'תגית נמחקה בהצלחה');
+                return $this->respondSuccess(null, 'Tag deleted successfully');
             }
 
-            return $this->respondError('שגיאה במחיקת תגית', 500);
+            return $this->respondError('Failed to delete the tag', 500);
         } catch (\Exception $e) {
             log_message('error', 'Error deleting tag: ' . $e->getMessage());
-            return $this->respondError('שגיאה במחיקת תגית', 500);
+            return $this->respondError('Failed to delete the tag', 500);
         }
     }
 
@@ -249,31 +249,31 @@ class TagsController extends BaseApiController
             // בדיקת הרשאות אדמין
             $userData = $this->checkToken();
             if (!$userData) {
-                return $this->respondUnauthorized('משתמש לא מאומת');
+                return $this->respondUnauthorized('User is not authenticated');
             }
 
             if (!$this->authorizeAdmin($userData)) {
-                return $this->respondError('אין הרשאה לשחזור תגיות', 403);
+                return $this->respondError('You do not have permission to restore tags', 403);
             }
 
             if (!$id) {
-                return $this->respondError('מזהה תגית חסר', 400);
+                return $this->respondError('Tag ID is missing', 400);
             }
 
             // קבלת התגית המחוקה
             $tag = $this->tagModel->withDeleted()->find($id);
             if (!$tag) {
-                return $this->respondError('תגית לא נמצאה', 404);
+                return $this->respondError('Tag not found', 404);
             }
 
             // שחזור התגית
             $this->tagModel->update($id, ['deleted_at' => null]);
             $restoredTag = $this->tagModel->find($id);
 
-            return $this->respondSuccess($restoredTag, 'תגית שוחזרה בהצלחה');
+            return $this->respondSuccess($restoredTag, 'Tag restored successfully');
         } catch (\Exception $e) {
             log_message('error', 'Error restoring tag: ' . $e->getMessage());
-            return $this->respondError('שגיאה בשחזור תגית', 500);
+            return $this->respondError('Failed to restore the tag', 500);
         }
     }
 }

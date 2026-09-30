@@ -36,7 +36,7 @@ class ReportSettingsController extends BaseApiController
         }
 
         if (empty($user->organization_id)) {
-            return $this->respondError('חסר ארגון למשתמש', 400);
+            return $this->respondError('The user is not assigned to an organization', 400);
         }
 
         $settings = $this->settingsModel->getByOrganization($user->organization_id);
@@ -82,7 +82,7 @@ class ReportSettingsController extends BaseApiController
         }
 
         if (empty($user->organization_id)) {
-            return $this->respondError('חסר ארגון למשתמש', 400);
+            return $this->respondError('The user is not assigned to an organization', 400);
         }
 
         $json = $this->request->getJSON(true);
@@ -114,23 +114,23 @@ class ReportSettingsController extends BaseApiController
 
         // Validate percentages
         if ($data['vat_percent'] < 0 || $data['vat_percent'] > 100) {
-            return $this->respondError('אחוז מע"מ חייב להיות בין 0 ל-100', 400);
+            return $this->respondError('The VAT percentage must be between 0 and 100', 400);
         }
 
         if ($data['supervision_percent'] < 0 || $data['supervision_percent'] > 100) {
-            return $this->respondError('אחוז פיקוח חייב להיות בין 0 ל-100', 400);
+            return $this->respondError('The supervision percentage must be between 0 and 100', 400);
         }
 
         if ($data['batzam_percent'] < 0 || $data['batzam_percent'] > 100) {
-            return $this->respondError('אחוז בצ"מ חייב להיות בין 0 ל-100', 400);
+            return $this->respondError('The Batzam percentage must be between 0 and 100', 400);
         }
 
         $result = $this->settingsModel->saveForOrganization($user->organization_id, $data);
 
         if ($result) {
-            return $this->respondSuccess($data, 'ההגדרות נשמרו בהצלחה');
+            return $this->respondSuccess($data, 'Settings saved successfully');
         } else {
-            return $this->respondError('שגיאה בשמירת ההגדרות', 500);
+            return $this->respondError('Failed to save the settings', 500);
         }
     }
 
@@ -147,24 +147,24 @@ class ReportSettingsController extends BaseApiController
         }
 
         if (empty($user->organization_id)) {
-            return $this->respondError('חסר ארגון למשתמש', 400);
+            return $this->respondError('The user is not assigned to an organization', 400);
         }
 
         $file = $this->request->getFile('signature');
 
         if (!$file || !$file->isValid()) {
-            return $this->respondError('לא נבחר קובץ או הקובץ לא תקין', 400);
+            return $this->respondError('No file was selected or the file is invalid', 400);
         }
 
         // Validate file type
         $allowedTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
         if (!in_array($file->getMimeType(), $allowedTypes)) {
-            return $this->respondError('סוג קובץ לא נתמך. יש להעלות תמונה (JPEG, PNG, GIF, WEBP)', 400);
+            return $this->respondError('Unsupported file type. Please upload an image (JPEG, PNG, GIF, WEBP)', 400);
         }
 
         // Validate file size (max 5MB)
         if ($file->getSize() > 5 * 1024 * 1024) {
-            return $this->respondError('גודל הקובץ חייב להיות עד 5MB', 400);
+            return $this->respondError('The file size must not exceed 5MB', 400);
         }
 
         // Create upload directory if it doesn't exist
@@ -182,9 +182,9 @@ class ReportSettingsController extends BaseApiController
 
             return $this->respondSuccess([
                 'signature_url' => $signatureUrl
-            ], 'החתימה הועלתה בהצלחה');
+            ], 'Signature uploaded successfully');
         } else {
-            return $this->respondError('שגיאה בהעלאת הקובץ', 500);
+            return $this->respondError('Failed to upload the file', 500);
         }
     }
 }

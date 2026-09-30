@@ -54,7 +54,7 @@ class AdminUserControlController extends BaseApiController
 
         $user = $this->usersModel->find($userId);
         if (!$user) {
-            return $this->respondError('משתמש לא נמצא', 404);
+            return $this->respondError('User not found', 404);
         }
 
         $orgId       = $user['organization_id'] ?? null;
@@ -95,7 +95,7 @@ class AdminUserControlController extends BaseApiController
 
         $user = $this->usersModel->find($userId);
         if (!$user) {
-            return $this->respondError('משתמש לא נמצא', 404);
+            return $this->respondError('User not found', 404);
         }
 
         $page    = max(1, (int) ($this->request->getGet('page') ?? 1));
@@ -135,20 +135,20 @@ class AdminUserControlController extends BaseApiController
 
         $report = $this->findScopedReport($userId, $reportUuid);
         if (!$report) {
-            return $this->respondError('דוח לא נמצא', 404);
+            return $this->respondError('Report not found', 404);
         }
 
         $adminUser  = $this->usersModel->find((int) ($admin->user_id ?? 0));
         $adminEmail = $adminUser['email'] ?? null;
         if (!$adminEmail) {
-            return $this->respondError('לא נמצאה כתובת מייל לאדמין', 400);
+            return $this->respondError('No email address was found for the admin', 400);
         }
 
         $this->dispatchTest($report, $adminEmail, $adminUser);
 
         return $this->respondSuccess(
             ['queued' => true, 'email' => $adminEmail],
-            'ההפקה נכנסה לתור. הדוח יישלח למייל שלך'
+            'Generation has been queued. The report will be sent to your email'
         );
     }
 
@@ -164,13 +164,13 @@ class AdminUserControlController extends BaseApiController
 
         $report = $this->findScopedReport($userId, $reportUuid);
         if (!$report) {
-            return $this->respondError('דוח לא נמצא', 404);
+            return $this->respondError('Report not found', 404);
         }
 
         $data  = $this->request->getJSON(true) ?? [];
         $email = trim($data['email'] ?? '');
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            return $this->respondError('כתובת מייל לא תקינה', 400);
+            return $this->respondError('Invalid email address', 400);
         }
 
         $adminUser = $this->usersModel->find((int) ($admin->user_id ?? 0));
@@ -178,7 +178,7 @@ class AdminUserControlController extends BaseApiController
 
         return $this->respondSuccess(
             ['queued' => true, 'email' => $email],
-            'ההפקה נכנסה לתור. הדוח יישלח לכתובת שנבחרה'
+            'Generation has been queued. The report will be sent to the selected address'
         );
     }
 
@@ -204,7 +204,7 @@ class AdminUserControlController extends BaseApiController
         $userName = $adminUser
             ? trim(($adminUser['first_name'] ?? '') . ' ' . ($adminUser['last_name'] ?? ''))
             : '';
-        $reportTitle = !empty($report['title']) ? $report['title'] : 'דוח';
+        $reportTitle = !empty($report['title']) ? $report['title'] : 'Report';
 
         (new AdminReportTestService())->dispatch($report['uuid'], $email, $userName, $reportTitle);
     }

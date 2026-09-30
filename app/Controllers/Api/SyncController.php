@@ -294,6 +294,7 @@ class SyncController extends BaseApiController
                                 'title' => $report['title'],
                                 'file_name' => $report['file_name'],
                                 'client_name' => $report['client_name'] ?? null,
+                                'claim_number' => $report['claim_number'] ?? null,
                                 'phone' => $report['phone'] ?? null,
                                 'purpose' => $report['purpose'] ?? null,
                                 'address' => $report['address'] ?? null,
@@ -307,6 +308,7 @@ class SyncController extends BaseApiController
                                 'structure_image' => $report['structure_image'] ?? null,
                                 'documents_reviewed' => $report['documents_reviewed'] ?? null,
                                 'notes' => $report['notes'] ?? null,
+                                'conclusions' => $report['conclusions'] ?? null,
                                 'client_signature' => $report['client_signature'] ?? null,
                                 'status' => $report['status'] ?? 'draft',
                                 'deleted_at' => null, // אפס מחיקה אם חזר
@@ -332,6 +334,7 @@ class SyncController extends BaseApiController
                         'title' => $report['title'],
                         'file_name' => $report['file_name'],
                         'client_name' => $report['client_name'] ?? null,
+                        'claim_number' => $report['claim_number'] ?? null,
                         'phone' => $report['phone'] ?? null,
                         'purpose' => $report['purpose'] ?? null,
                         'address' => $report['address'] ?? null,
@@ -345,6 +348,7 @@ class SyncController extends BaseApiController
                         'structure_image' => $report['structure_image'] ?? null,
                         'documents_reviewed' => $report['documents_reviewed'] ?? null,
                         'notes' => $report['notes'] ?? null,
+                        'conclusions' => $report['conclusions'] ?? null,
                         'client_signature' => $report['client_signature'] ?? null,
                         'status' => $report['status'] ?? 'draft',
                         'created_at' => $report['created_at'] ?? date('Y-m-d H:i:s'),
@@ -499,7 +503,7 @@ class SyncController extends BaseApiController
         $user = $this->checkToken();
         if (!$user) return $this->respondError('Unauthorized', 401);
         if (!$this->userHasPermission($user, Permissions::EDIT_REPORTS)) {
-            return $this->respondForbidden('אין לך הרשאה לערוך דוחות');
+            return $this->respondForbidden('You do not have permission to edit reports');
         }
 
         try {
@@ -1118,7 +1122,7 @@ class SyncController extends BaseApiController
                 return $this->respondError('Unauthorized', 401);
             }
             if (!$this->userHasPermission($user, Permissions::EDIT_REPORTS)) {
-                return $this->respondForbidden('אין לך הרשאה לערוך דוחות');
+                return $this->respondForbidden('You do not have permission to edit reports');
             }
 
             $json = $this->request->getJSON(true);
@@ -1275,7 +1279,7 @@ class SyncController extends BaseApiController
                 return $this->respondError('Unauthorized', 401);
             }
             if (!$this->userHasPermission($user, Permissions::DELETE_REPORTS)) {
-                return $this->respondForbidden('אין לך הרשאה למחוק דוחות');
+                return $this->respondForbidden('You do not have permission to delete reports');
             }
 
             $json = $this->request->getJSON(true);
@@ -1325,7 +1329,7 @@ class SyncController extends BaseApiController
                 return $this->respondError('Unauthorized', 401);
             }
             if (!$this->userHasPermission($user, Permissions::DELETE_REPORTS)) {
-                return $this->respondForbidden('אין לך הרשאה לשחזר דוחות');
+                return $this->respondForbidden('You do not have permission to restore reports');
             }
 
             $json = $this->request->getJSON(true);
@@ -1432,7 +1436,7 @@ class SyncController extends BaseApiController
         $user = $this->checkToken();
         if (!$user) return $this->respondError('Unauthorized', 401);
         if (!$this->userHasPermission($user, Permissions::EDIT_REPORTS)) {
-            return $this->respondForbidden('אין לך הרשאה לערוך דוחות');
+            return $this->respondForbidden('You do not have permission to edit reports');
         }
 
         try {
@@ -1704,7 +1708,7 @@ class SyncController extends BaseApiController
                 return $this->respondUnauthorized('Unauthorized');
             }
             if (!$this->userHasPermission($user, Permissions::EDIT_REPORTS)) {
-                return $this->respondForbidden('אין לך הרשאה לערוך דוחות');
+                return $this->respondForbidden('You do not have permission to edit reports');
             }
 
             $uuid = $this->request->getPost('uuid');
@@ -1841,7 +1845,7 @@ class SyncController extends BaseApiController
                 return $this->respondUnauthorized('Unauthorized');
             }
             if (!$this->userHasPermission($user, Permissions::EDIT_REPORTS)) {
-                return $this->respondForbidden('אין לך הרשאה לערוך דוחות');
+                return $this->respondForbidden('You do not have permission to edit reports');
             }
 
             $uuid = $this->request->getPost('uuid');

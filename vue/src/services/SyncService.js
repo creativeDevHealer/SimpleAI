@@ -3540,10 +3540,10 @@ class SyncService {
       // עדכון - כולל user_id
       await this.db.db.run(
         `UPDATE reports SET
-          user_id = ?, organization_id = ?, title = ?, file_name = ?, client_name = ?, phone = ?,
+          user_id = ?, organization_id = ?, title = ?, file_name = ?, client_name = ?, claim_number = ?, phone = ?,
           purpose = ?, address = ?, visit_date = ?, revisit_date = ?, editor_name = ?, inspector_name = ?,
           include_testimony = ?, testimony_text = ?, structure_description = ?, structure_image = ?,
-          documents_reviewed = ?, notes = ?, client_signature = ?, status = ?,
+          documents_reviewed = ?, notes = ?, conclusions = ?, client_signature = ?, status = ?,
           has_current_user_pdf = ?, current_user_pdf_record_uuid = ?, current_user_pdf_share_url = ?,
           updated_at = ?, synced = 1
         WHERE uuid = ?`,
@@ -3553,6 +3553,7 @@ class SyncService {
           serverReport.title,
           serverReport.file_name,
           serverReport.client_name,
+          serverReport.claim_number || null,
           serverReport.phone,
           serverReport.purpose,
           serverReport.address,
@@ -3566,6 +3567,7 @@ class SyncService {
           serverReport.structure_image,
           serverReport.documents_reviewed,
           serverReport.notes,
+          serverReport.conclusions || null,
           serverReport.client_signature,
           serverReport.status,
           serverReport.has_current_user_pdf ? 1 : 0,
@@ -3579,12 +3581,12 @@ class SyncService {
       // הכנסה - כולל user_id וגם organization_id
       await this.db.db.run(
         `INSERT INTO reports (
-          uuid, user_id, organization_id, title, file_name, client_name, phone, purpose, address,
+          uuid, user_id, organization_id, title, file_name, client_name, claim_number, phone, purpose, address,
           visit_date, revisit_date, editor_name, inspector_name, include_testimony, testimony_text,
-          structure_description, structure_image, documents_reviewed, notes, client_signature,
+          structure_description, structure_image, documents_reviewed, notes, conclusions, client_signature,
           status, has_current_user_pdf, current_user_pdf_record_uuid, current_user_pdf_share_url,
           synced, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
         [
           serverReport.uuid,
           serverReport.user_id,
@@ -3592,6 +3594,7 @@ class SyncService {
           serverReport.title,
           serverReport.file_name,
           serverReport.client_name,
+          serverReport.claim_number || null,
           serverReport.phone,
           serverReport.purpose,
           serverReport.address,
@@ -3605,6 +3608,7 @@ class SyncService {
           serverReport.structure_image,
           serverReport.documents_reviewed,
           serverReport.notes,
+          serverReport.conclusions || null,
           serverReport.client_signature,
           serverReport.status,
           serverReport.has_current_user_pdf ? 1 : 0,
@@ -5109,11 +5113,11 @@ class SyncService {
 
     await this.db.db.run(
       `INSERT INTO reports (
-        uuid, user_id, organization_id, title, file_name, client_name, phone, purpose, address,
+        uuid, user_id, organization_id, title, file_name, client_name, claim_number, phone, purpose, address,
         visit_date, revisit_date, editor_name, inspector_name, show_inspector_details, include_testimony, testimony_text,
-        structure_description, structure_image, documents_reviewed, notes, client_signature,
+        structure_description, structure_image, documents_reviewed, notes, conclusions, client_signature,
         status, synced, is_downloaded, created_at, updated_at, deleted_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         storedReport.uuid,
         storedReport.user_id || null,
@@ -5121,6 +5125,7 @@ class SyncService {
         storedReport.title,
         storedReport.file_name,
         storedReport.client_name || null,
+        storedReport.claim_number || null,
         storedReport.phone || null,
         storedReport.purpose || null,
         storedReport.address || null,
@@ -5135,6 +5140,7 @@ class SyncService {
         storedReport.structure_image || null,
         storedReport.documents_reviewed || null,
         storedReport.notes || null,
+        storedReport.conclusions || null,
         storedReport.client_signature || null,
         storedReport.status || "draft",
         serverData ? 1 : 0,
@@ -5159,10 +5165,10 @@ class SyncService {
 
     await this.db.db.run(
       `UPDATE reports SET
-        user_id = ?, organization_id = ?, title = ?, file_name = ?, client_name = ?, phone = ?, purpose = ?,
+        user_id = ?, organization_id = ?, title = ?, file_name = ?, client_name = ?, claim_number = ?, phone = ?, purpose = ?,
         address = ?, visit_date = ?, revisit_date = ?, editor_name = ?, inspector_name = ?, show_inspector_details = ?, include_testimony = ?,
         testimony_text = ?, structure_description = ?, structure_image = ?, documents_reviewed = ?,
-        notes = ?, client_signature = ?, status = COALESCE(?, status), synced = ?, updated_at = ?
+        notes = ?, conclusions = ?, client_signature = ?, status = COALESCE(?, status), synced = ?, updated_at = ?
       WHERE uuid = ?`,
       [
         reportData.user_id || null,
@@ -5170,6 +5176,7 @@ class SyncService {
         reportData.title,
         reportData.file_name,
         reportData.client_name || null,
+        reportData.claim_number || null,
         reportData.phone || null,
         reportData.purpose || null,
         reportData.address || null,
@@ -5184,6 +5191,7 @@ class SyncService {
         reportData.structure_image || null,
         reportData.documents_reviewed || null,
         reportData.notes || null,
+        reportData.conclusions || null,
         reportData.client_signature || null,
         reportData.status ?? null,
         synced,
@@ -5455,11 +5463,11 @@ class SyncService {
       // 2. יצירת דוח חדש — is_downloaded=1 כי כל הנתונים מועתקים מקומית
       await this.db.db.run(
         `INSERT INTO reports (
-          uuid, user_id, organization_id, title, file_name, client_name, phone, purpose, address,
+          uuid, user_id, organization_id, title, file_name, client_name, claim_number, phone, purpose, address,
           visit_date, revisit_date, editor_name, inspector_name, show_inspector_details, include_testimony, testimony_text,
-          structure_description, documents_reviewed, notes, client_signature,
+          structure_description, documents_reviewed, notes, conclusions, client_signature,
           status, synced, is_downloaded, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
         [
           newReportUuid,
           originalReport.user_id,
@@ -5467,6 +5475,7 @@ class SyncService {
           reportTitle,
           originalReport.file_name + "_copy",
           originalReport.client_name,
+          originalReport.claim_number,
           originalReport.phone,
           originalReport.purpose,
           originalReport.address,
@@ -5480,6 +5489,7 @@ class SyncService {
           originalReport.structure_description,
           originalReport.documents_reviewed,
           originalReport.notes,
+          originalReport.conclusions,
           originalReport.client_signature,
           "draft", // דוח חדש תמיד מתחיל כטיוטה
           0, // synced = 0 כי נוצר אופליין

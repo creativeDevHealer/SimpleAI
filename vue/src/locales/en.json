@@ -201,6 +201,7 @@
       "reportTitle": "Report Title",
       "filename": "File Name",
       "clientName": "Client Name",
+      "claimNumber": "Claim Number",
       "phone": "Phone Number",
       "purpose": "Report Purpose",
       "address": "Inspection Address",
@@ -213,10 +214,12 @@
       "structureDesc": "Structure Description",
       "documentsReviewed": "Documents Reviewed",
       "notes": "Notes",
+      "conclusions": "Conclusions",
       "required": "*",
       "reportTitlePlaceholder": "Enter report title",
       "filenamePlaceholder": "Enter PDF file name",
       "clientNamePlaceholder": "Enter client name",
+      "claimNumberPlaceholder": "Enter claim number",
       "phonePlaceholder": "Enter phone number",
       "purposePlaceholder": "Enter report purpose",
       "addressPlaceholder": "Enter inspection address",
@@ -229,6 +232,7 @@
       "structureImageRemove": "Remove Image",
       "documentsReviewedPlaceholder": "List reviewed documents...",
       "notesPlaceholder": "Add additional notes...",
+      "conclusionsPlaceholder": "Summarise the inspection findings...",
       "signature": "Signature",
       "signatureMethod": "Signature Method",
       "signatureMethodDraw": "Draw Signature",
@@ -421,21 +425,24 @@
         "response": "Response Report",
         "worklog": "Work Log",
         "supervision": "Findings Summary",
-        "meeting": "Meeting Summary"
+        "meeting": "Meeting Summary",
+        "quote": "Price Quote"
       },
       "virtualFolders": {
         "regular": "Inspection Reports",
         "response": "Response Reports",
         "worklog": "Work Logs",
         "supervision": "Findings Summaries",
-        "meeting": "Meeting Summaries"
+        "meeting": "Meeting Summaries",
+        "quote": "Price Quotes"
       },
       "reportTypeNames": {
         "regular": "the report",
         "response": "the response report",
         "worklog": "the work log",
         "supervision": "the findings summary",
-        "meeting": "the meeting summary"
+        "meeting": "the meeting summary",
+        "quote": "the price quote"
       },
       "deleteConfirm": {
         "title": "Confirm deletion",
@@ -501,7 +508,7 @@
         "copied": "✓ Copied"
       },
       "socialMessage": "A PDF report has been sent to you",
-      "emailBody": "A PDF report has been sent to you\n\nView the report:\n{link}\n\nCreated with SimpleAI",
+      "emailBody": "A PDF report has been sent to you\n\nView the report:\n{link}\n\nCreated with inspectoAI",
       "emailSubject": "{title} - PDF Report",
       "error": "Failed to copy the link"
     },
@@ -603,7 +610,7 @@
       "saveAndContinue": "Save and Continue",
       "saveAndAddSame": "Save Issue in Current Category",
       "saving": "Saving...",
-      "simpleAI": "SIMPLE AI",
+      "simpleAI": "inspectoAI",
       "selectProfession": "Select Profession",
       "selectSubCategory": "Select Standard Type for Defect Type",
       "previewStandard": "Preview standard",
@@ -1152,21 +1159,24 @@
       "response": "Response Report",
       "worklog": "Work Log",
       "supervision": "Findings Summary",
-      "meeting": "Meeting Summary"
+      "meeting": "Meeting Summary",
+      "quote": "Price Quote"
     },
     "virtualFolders": {
       "regular": "Inspection Reports",
       "response": "Response Reports",
       "worklog": "Work Logs",
       "supervision": "Findings Summaries",
-      "meeting": "Meeting Summaries"
+      "meeting": "Meeting Summaries",
+      "quote": "Price Quotes"
     },
     "reportTypeNames": {
       "regular": "the report",
       "response": "the response report",
       "worklog": "the work log",
       "supervision": "the findings summary",
-      "meeting": "the meeting summary"
+      "meeting": "the meeting summary",
+      "quote": "the price quote"
     },
     "deleteConfirm": {
       "title": "Confirm Deletion",
@@ -2028,7 +2038,11 @@
   },
   "settings": {
     "title": "Settings",
-    "reportSettings": "Report settings"
+    "reportSettings": "Report settings",
+    "language": {
+      "title": "Language",
+      "hint": "Applies to the whole app, including generated reports."
+    }
   },
   "quotes": {
     "untitled": "Untitled quote",
@@ -2148,6 +2162,7 @@
       "palette": "Drawing elements",
       "tools": {
         "select": "Select",
+        "selectHint": "Tap an element to select it, then drag it — or its green move handle — to a new place.",
         "note": "Note"
       },
       "canvasLabel": "Drawing canvas",
@@ -2157,6 +2172,8 @@
       "aiDrawing": "AI drawing",
       "undo": "Undo",
       "redo": "Redo",
+      "deleteElement": "Delete the selected element",
+      "moveElement": "Drag to move",
       "units": "Units",
       "snap": "Snap to grid",
       "saveDraft": "Save draft",
@@ -2169,6 +2186,7 @@
       "wallDefault": "Wall",
       "floorDefault": "Floor",
       "ceilingDefault": "Ceiling",
+      "confirmDeleteTitle": "Delete this room?",
       "confirmDeleteRoom": "Delete this room with its walls, floor, ceiling and everything in it?",
       "hints": {
         "tapOnWall": "Tap on a wall to place it there"
@@ -2177,6 +2195,8 @@
       "generated": "Quantities calculated: {created} new, {updated} updated",
       "conflictKept": "This drawing was also changed on another device. The version on this screen was kept.",
       "panel": {
+        "done": "Done",
+        "moveHint": "Drag the element on the drawing, or its green handle, to move it.",
         "labelPlaceholder": "Name (optional)",
         "aiConfidence": "AI confidence {pct}%",
         "dimensions": "Size",
@@ -2374,7 +2394,7 @@
       "whatsappAny": "Choose a contact",
       "gmail": "Gmail",
       "gmailAny": "Write the email yourself",
-      "emailPdf": "Email the PDF from SimpleAI",
+      "emailPdf": "Email the PDF from inspectoAI",
       "clientEmail": "Client email",
       "send": "Send",
       "copy": "Copy link",
@@ -2404,14 +2424,16 @@
       "print": "Print",
       "toInvoice": "Convert to invoice",
       "sendToClient": "Send to client",
-      "generatingPdf": "Creating the PDF…"
+      "generatingPdf": "Creating the PDF…",
+      "pdfFiled": "The PDF was saved in the quote's folder",
+      "pdfInMyReports": "The PDF was saved. File the quote in a folder from My Reports."
     },
     "pricing": {
       "title": "Price settings",
       "subtitle": "Materials, prices and calculation rules used for your quotes",
       "ours": "ours",
-      "useDefaults": "SimpleAI default prices",
-      "useDefaultsHint": "maintained by SimpleAI",
+      "useDefaults": "inspectoAI default prices",
+      "useDefaultsHint": "maintained by inspectoAI",
       "useOwn": "My own price list",
       "useOwnHint": "Start from the defaults and change anything",
       "managerOnly": "Only a manager can change the organization's prices.",
@@ -2552,7 +2574,7 @@
       "videoAdded": "{n} frames added from the video",
       "videoUnreadable": "This video can't be read on this device. Try photos instead.",
       "confirmRestart": "Delete all photos and start again?",
-      "aiNotConfigured": "AI isn't set up yet. Ask the SimpleAI admin to add the API key.",
+      "aiNotConfigured": "AI isn't set up yet. Ask the inspectoAI admin to add the API key.",
       "aiNoRooms": "The AI couldn't recognize a room. Add clearer photos or describe the space.",
       "aiFailed": "The AI couldn't analyze the images. Please try again."
     },
@@ -2651,7 +2673,7 @@
     "clear": "Clear",
     "agree": "I have read the quote and accept it, including its terms.",
     "signButton": "Sign and accept",
-    "poweredBy": "Sent with SimpleAI",
+    "poweredBy": "Sent with inspectoAI",
     "invalidSignature": "Please sign in the box",
     "nameRequired": "Please type your full name",
     "signFailed": "The signature couldn't be saved. Please try again."

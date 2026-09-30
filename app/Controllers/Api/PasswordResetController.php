@@ -32,7 +32,7 @@ class PasswordResetController extends BaseApiController
         if (!$this->validate($rules, $data)) {
             return $this->response->setJSON([
                 'status' => false,
-                'message' => 'כתובת מייל לא תקינה',
+                'message' => 'Invalid email address',
                 'errors' => $this->validator->getErrors()
             ])->setStatusCode(ResponseInterface::HTTP_BAD_REQUEST);
         }
@@ -58,7 +58,7 @@ class PasswordResetController extends BaseApiController
                 return $this->response->setJSON([
                     'status' => true,
                     'sent'   => false,
-                    'message' => 'אם המייל קיים במערכת, נשלח אליך קישור לאיפוס סיסמה'
+                    'message' => 'If that email address exists in the system, a password reset link has been sent to you'
                 ]);
             }
         }
@@ -70,14 +70,14 @@ class PasswordResetController extends BaseApiController
         if (!$this->sendResetEmail($email, $code, $user)) {
             return $this->response->setJSON([
                 'status' => false,
-                'message' => 'אירעה שגיאה בשליחת המייל, אנא נסה שוב'
+                'message' => 'An error occurred while sending the email, please try again'
             ])->setStatusCode(ResponseInterface::HTTP_INTERNAL_SERVER_ERROR);
         }
 
         return $this->response->setJSON([
             'status' => true,
             'sent'   => true,
-            'message' => 'נשלח אליך מייל עם קוד אימות לאיפוס סיסמה'
+            'message' => 'An email with a password reset code has been sent to you'
         ]);
     }
 
@@ -96,7 +96,7 @@ class PasswordResetController extends BaseApiController
         if (!$this->validate($rules, $data)) {
             return $this->response->setJSON([
                 'status' => false,
-                'message' => 'נתונים לא תקינים',
+                'message' => 'Invalid data',
                 'errors' => $this->validator->getErrors()
             ])->setStatusCode(ResponseInterface::HTTP_BAD_REQUEST);
         }
@@ -109,13 +109,13 @@ class PasswordResetController extends BaseApiController
         if (!$reset) {
             return $this->response->setJSON([
                 'status' => false,
-                'message' => 'הקוד אינו תקף או שפג תוקפו'
+                'message' => 'The code is invalid or has expired'
             ])->setStatusCode(ResponseInterface::HTTP_BAD_REQUEST);
         }
 
         return $this->response->setJSON([
             'status' => true,
-            'message' => 'הקוד אומת בהצלחה'
+            'message' => 'The code was verified successfully'
         ]);
     }
 
@@ -135,7 +135,7 @@ class PasswordResetController extends BaseApiController
         if (!$this->validate($rules, $data)) {
             return $this->response->setJSON([
                 'status' => false,
-                'message' => 'נתונים לא תקינים',
+                'message' => 'Invalid data',
                 'errors' => $this->validator->getErrors()
             ])->setStatusCode(ResponseInterface::HTTP_BAD_REQUEST);
         }
@@ -150,7 +150,7 @@ class PasswordResetController extends BaseApiController
         if (!$reset) {
             return $this->response->setJSON([
                 'status' => false,
-                'message' => 'הקוד אינו תקף או לא אומת'
+                'message' => 'The code is invalid or has not been verified'
             ])->setStatusCode(ResponseInterface::HTTP_BAD_REQUEST);
         }
 
@@ -160,7 +160,7 @@ class PasswordResetController extends BaseApiController
         if (!$user) {
             return $this->response->setJSON([
                 'status' => false,
-                'message' => 'משתמש לא נמצא'
+                'message' => 'User not found'
             ])->setStatusCode(ResponseInterface::HTTP_NOT_FOUND);
         }
 
@@ -173,7 +173,7 @@ class PasswordResetController extends BaseApiController
 
         return $this->response->setJSON([
             'status' => true,
-            'message' => 'הסיסמה עודכנה בהצלחה'
+            'message' => 'Password updated successfully'
         ]);
     }
 
@@ -182,7 +182,7 @@ class PasswordResetController extends BaseApiController
      */
     private function sendResetEmail(string $email, string $code, array $user): bool
     {
-        $userName = $user['first_name'] ?? $user['username'] ?? 'משתמש יקר';
+        $userName = $user['first_name'] ?? $user['username'] ?? 'Dear user';
 
         $subject = 'Your SimpleAI password reset code';
 

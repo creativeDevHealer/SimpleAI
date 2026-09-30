@@ -32,7 +32,7 @@ class InspectorsController extends BaseApiController
             return $this->respondSuccess($inspectors);
         } catch (\Exception $e) {
             log_message('error', 'InspectorsController::index - ' . $e->getMessage());
-            return $this->respondError('שגיאה בטעינת הבודקים', ResponseInterface::HTTP_INTERNAL_SERVER_ERROR);
+            return $this->respondError('Failed to load inspectors', ResponseInterface::HTTP_INTERNAL_SERVER_ERROR);
         }
     }
 
@@ -51,13 +51,13 @@ class InspectorsController extends BaseApiController
             $inspector = $this->inspectorModel->getByUuid($uuid);
 
             if (!$inspector || $inspector['user_id'] != $userData->user_id) {
-                return $this->respondError('הבודק לא נמצא', ResponseInterface::HTTP_NOT_FOUND);
+                return $this->respondError('Inspector not found', ResponseInterface::HTTP_NOT_FOUND);
             }
 
             return $this->respondSuccess($inspector);
         } catch (\Exception $e) {
             log_message('error', 'InspectorsController::show - ' . $e->getMessage());
-            return $this->respondError('שגיאה בטעינת הבודק', ResponseInterface::HTTP_INTERNAL_SERVER_ERROR);
+            return $this->respondError('Failed to load the inspector', ResponseInterface::HTTP_INTERNAL_SERVER_ERROR);
         }
     }
 
@@ -75,7 +75,7 @@ class InspectorsController extends BaseApiController
 
             // בדיקת מגבלת 5 בודקים
             if (!$this->inspectorModel->canAddInspector($userData->user_id)) {
-                return $this->respondError('ניתן להוסיף עד 5 בודקים בלבד', ResponseInterface::HTTP_BAD_REQUEST);
+                return $this->respondError('You can add up to 5 inspectors only', ResponseInterface::HTTP_BAD_REQUEST);
             }
 
             $data = $this->request->getJSON(true);
@@ -95,14 +95,14 @@ class InspectorsController extends BaseApiController
 
             if ($this->inspectorModel->insert($data)) {
                 $inspector = $this->inspectorModel->getByUuid($data['uuid']);
-                return $this->respondSuccess($inspector, 'הבודק נוסף בהצלחה');
+                return $this->respondSuccess($inspector, 'Inspector added successfully');
             } else {
                 $errors = $this->inspectorModel->errors();
-                return $this->respondError('שגיאה ביצירת הבודק', ResponseInterface::HTTP_BAD_REQUEST, $errors);
+                return $this->respondError('Failed to create the inspector', ResponseInterface::HTTP_BAD_REQUEST, $errors);
             }
         } catch (\Exception $e) {
             log_message('error', 'InspectorsController::create - ' . $e->getMessage());
-            return $this->respondError('שגיאה ביצירת הבודק', ResponseInterface::HTTP_INTERNAL_SERVER_ERROR);
+            return $this->respondError('Failed to create the inspector', ResponseInterface::HTTP_INTERNAL_SERVER_ERROR);
         }
     }
 
@@ -121,7 +121,7 @@ class InspectorsController extends BaseApiController
             $inspector = $this->inspectorModel->getByUuid($uuid);
 
             if (!$inspector || $inspector['user_id'] != $userData->user_id) {
-                return $this->respondError('הבודק לא נמצא', ResponseInterface::HTTP_NOT_FOUND);
+                return $this->respondError('Inspector not found', ResponseInterface::HTTP_NOT_FOUND);
             }
 
             $data = $this->request->getJSON(true);
@@ -137,14 +137,14 @@ class InspectorsController extends BaseApiController
 
             if ($this->inspectorModel->update($inspector['id'], $data)) {
                 $updatedInspector = $this->inspectorModel->find($inspector['id']);
-                return $this->respondSuccess($updatedInspector, 'הבודק עודכן בהצלחה');
+                return $this->respondSuccess($updatedInspector, 'Inspector updated successfully');
             } else {
                 $errors = $this->inspectorModel->errors();
-                return $this->respondError('שגיאה בעדכון הבודק', ResponseInterface::HTTP_BAD_REQUEST, $errors);
+                return $this->respondError('Failed to update the inspector', ResponseInterface::HTTP_BAD_REQUEST, $errors);
             }
         } catch (\Exception $e) {
             log_message('error', 'InspectorsController::update - ' . $e->getMessage());
-            return $this->respondError('שגיאה בעדכון הבודק', ResponseInterface::HTTP_INTERNAL_SERVER_ERROR);
+            return $this->respondError('Failed to update the inspector', ResponseInterface::HTTP_INTERNAL_SERVER_ERROR);
         }
     }
 
@@ -163,17 +163,17 @@ class InspectorsController extends BaseApiController
             $inspector = $this->inspectorModel->getByUuid($uuid);
 
             if (!$inspector || $inspector['user_id'] != $userData->user_id) {
-                return $this->respondError('הבודק לא נמצא', ResponseInterface::HTTP_NOT_FOUND);
+                return $this->respondError('Inspector not found', ResponseInterface::HTTP_NOT_FOUND);
             }
 
             if ($this->inspectorModel->delete($inspector['id'])) {
-                return $this->respondSuccess(null, 'הבודק נמחק בהצלחה');
+                return $this->respondSuccess(null, 'Inspector deleted successfully');
             } else {
-                return $this->respondError('שגיאה במחיקת הבודק', ResponseInterface::HTTP_INTERNAL_SERVER_ERROR);
+                return $this->respondError('Failed to delete the inspector', ResponseInterface::HTTP_INTERNAL_SERVER_ERROR);
             }
         } catch (\Exception $e) {
             log_message('error', 'InspectorsController::delete - ' . $e->getMessage());
-            return $this->respondError('שגיאה במחיקת הבודק', ResponseInterface::HTTP_INTERNAL_SERVER_ERROR);
+            return $this->respondError('Failed to delete the inspector', ResponseInterface::HTTP_INTERNAL_SERVER_ERROR);
         }
     }
 
@@ -192,17 +192,17 @@ class InspectorsController extends BaseApiController
             $inspector = $this->inspectorModel->getByUuid($uuid);
 
             if (!$inspector || $inspector['user_id'] != $userData->user_id) {
-                return $this->respondError('הבודק לא נמצא', ResponseInterface::HTTP_NOT_FOUND);
+                return $this->respondError('Inspector not found', ResponseInterface::HTTP_NOT_FOUND);
             }
 
             if ($this->inspectorModel->setAsDefault($inspector['id'], $userData->user_id)) {
-                return $this->respondSuccess(null, 'הבודק הוגדר כברירת מחדל');
+                return $this->respondSuccess(null, 'Inspector set as default');
             } else {
-                return $this->respondError('שגיאה בהגדרת ברירת המחדל', ResponseInterface::HTTP_INTERNAL_SERVER_ERROR);
+                return $this->respondError('Failed to set the default inspector', ResponseInterface::HTTP_INTERNAL_SERVER_ERROR);
             }
         } catch (\Exception $e) {
             log_message('error', 'InspectorsController::setDefault - ' . $e->getMessage());
-            return $this->respondError('שגיאה בהגדרת ברירת המחדל', ResponseInterface::HTTP_INTERNAL_SERVER_ERROR);
+            return $this->respondError('Failed to set the default inspector', ResponseInterface::HTTP_INTERNAL_SERVER_ERROR);
         }
     }
 

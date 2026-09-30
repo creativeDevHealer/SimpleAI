@@ -57,7 +57,7 @@ class InvoicesController extends BaseApiController
             return $this->respondSuccess($invoices);
         } catch (\Exception $e) {
             log_message('error', 'Failed to list invoices: ' . $e->getMessage());
-            return $this->respondError('שגיאה בטעינת חשבוניות', 500);
+            return $this->respondError('Failed to load invoices', 500);
         }
     }
 
@@ -77,7 +77,7 @@ class InvoicesController extends BaseApiController
             return $this->respondSuccess($invoices);
         } catch (\Exception $e) {
             log_message('error', 'Failed to get self invoices: ' . $e->getMessage());
-            return $this->respondError('שגיאה בטעינת חשבוניות', 500);
+            return $this->respondError('Failed to load invoices', 500);
         }
     }
 
@@ -92,7 +92,7 @@ class InvoicesController extends BaseApiController
 
         $invoice = $this->invoiceModel->find($id);
         if (!$invoice) {
-            return $this->respondError('חשבונית לא נמצאה', 404);
+            return $this->respondError('Invoice not found', 404);
         }
 
         return $this->respondSuccess($invoice);

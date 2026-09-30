@@ -1,5 +1,5 @@
 <template>
-    <div class="ep">
+    <div ref="rootEl" class="ep">
         <div class="ep-head">
             <span class="ep-icon" :style="{ '--c': type?.color || '#6b7280' }"><v-icon size="20">{{ type?.icon || 'mdi-shape-outline' }}</v-icon></span>
             <div class="ep-title">
@@ -7,7 +7,12 @@
                 <input class="ep-label" :value="element.label || ''" :placeholder="$t('quotes.drawing.panel.labelPlaceholder')"
                     :disabled="readonly" @change="patch({ label: $event.target.value })" />
             </div>
-            <v-btn icon size="small" variant="text" :aria-label="$t('common.close')" @click="$emit('close')"><v-icon>mdi-close</v-icon></v-btn>
+            <v-btn icon size="small" variant="text" :aria-label="$t('common.close')" @click="close"><v-icon>mdi-close</v-icon></v-btn>
+        </div>
+
+        <div v-if="!readonly" class="ep-hint">
+            <v-icon size="15">mdi-arrow-all</v-icon>
+            <span>{{ $t('quotes.drawing.panel.moveHint') }}</span>
         </div>
 
         <div v-if="issues.length" class="ep-issues">
@@ -85,14 +90,16 @@
                 :disabled="readonly" :placeholder="$t('quotes.drawing.panel.notePlaceholder')" @change="patch({ note: $event.target.value })" />
         </section>
 
-        <div v-if="!readonly" class="ep-actions">
-            <v-btn variant="text" color="error" prepend-icon="mdi-delete-outline" @click="$emit('delete')">{{ $t('common.delete') }}</v-btn>
+        <div class="ep-actions">
+            <v-btn v-if="!readonly" variant="text" color="error" prepend-icon="mdi-delete-outline" @click="remove">{{ $t('common.delete') }}</v-btn>
+            <span v-else />
+            <v-btn color="primary" variant="flat" prepend-icon="mdi-check" @click="close">{{ $t('quotes.drawing.panel.done') }}</v-btn>
         </div>
     </div>
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import LengthInput from './LengthInput.vue'
 import { measure, points as elPoints, polylineLength } from '@/utils/quoteCalc'
@@ -115,6 +122,28 @@ const props = defineProps({
 })
 const emit = defineEmits(['update', 'delete', 'close'])
 const { t } = useI18n()
+
+const rootEl = ref(null)
+
+/**
+ * Every field in this panel applies on blur (@change / LengthInput's blur
+ * commit). Leaving the panel while a field still has focus would throw the last
+ * keystrokes away, so blurring first replays them as a normal change event.
+ */
+function commitPending() {
+    const active = document.activeElement
+    if (active && rootEl.value?.contains(active) && typeof active.blur === 'function') active.blur()
+}
+
+function close() {
+    commitPending()
+    emit('close')
+}
+
+function remove() {
+    commitPending()
+    emit('delete')
+}
 
 const geometry = computed(() => props.typeGeometry[props.element.type] || props.type?.geometry)
 const isPriced = computed(() => props.type ? props.type.is_priced : props.element.type !== 'room')
@@ -253,6 +282,17 @@ const issueText = (issue) => t(`quotes.issues.${issue.code}`, { unit: issue.para
     border-bottom-color: #22c55e;
 }
 
+.ep-hint {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: #4b5563;
+    background: #f0fdf4;
+    border-radius: 8px;
+    padding: 5px 8px;
+}
+
 .ep-issues {
     display: flex;
     flex-direction: column;
@@ -375,8 +415,18 @@ const issueText = (issue) => t(`quotes.issues.${issue.code}`, { unit: issue.para
     font-weight: 600;
 }
 
+/* Sticky so Done and Delete stay reachable in the mobile bottom sheet, which
+   scrolls inside a 55vh box. */
 .ep-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
     display: flex;
-    justify-content: flex-end;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 0 2px;
+    background: #fff;
+    border-top: 1px solid #f0f1f3;
 }
 </style>

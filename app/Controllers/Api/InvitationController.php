@@ -41,7 +41,7 @@ class InvitationController extends BaseApiController
     {
         $invite = $this->inviteModel->findValidByToken((string) $token);
         if (!$invite) {
-            return $this->respondError('ההזמנה אינה תקפה או שפג תוקפה', 404);
+            return $this->respondError('The invitation is invalid or has expired', 404);
         }
 
         $org  = $this->orgModel->find($invite['organization_id']);
@@ -67,13 +67,13 @@ class InvitationController extends BaseApiController
     {
         $invite = $this->inviteModel->findValidByToken((string) $token);
         if (!$invite) {
-            return $this->respondError('ההזמנה אינה תקפה או שפג תוקפה', 404);
+            return $this->respondError('The invitation is invalid or has expired', 404);
         }
 
         $data     = $this->request->getJSON(true) ?? [];
         $password = (string) ($data['password'] ?? '');
         if (strlen($password) < 6) {
-            return $this->respondError('הסיסמה חייבת להכיל לפחות 6 תווים', 400);
+            return $this->respondError('The password must contain at least 6 characters', 400);
         }
 
         $email          = strtolower(trim($invite['email']));
@@ -81,7 +81,7 @@ class InvitationController extends BaseApiController
 
         // Keep the one-org-per-user invariant: reject if the email already exists.
         if ($this->usersModel->withDeleted()->where('email', $email)->first()) {
-            return $this->respondError('כתובת האימייל כבר רשומה במערכת. יש לפנות לתמיכה.', 409);
+            return $this->respondError('That email address is already registered. Please contact support.', 409);
         }
 
         $seatError = $this->checkSeatAvailability($organizationId);
@@ -102,7 +102,7 @@ class InvitationController extends BaseApiController
         ]);
 
         if (!$userId) {
-            return $this->respondError('יצירת החשבון נכשלה', 500);
+            return $this->respondError('Account creation failed', 500);
         }
 
         // Single-use: mark invite accepted.
@@ -131,7 +131,7 @@ class InvitationController extends BaseApiController
                 'email'           => $user['email'],
                 'organization_id' => $user['organization_id'],
             ],
-        ], 'ברוך הבא לארגון');
+        ], 'Welcome to the organization');
     }
 
     /**
@@ -146,12 +146,12 @@ class InvitationController extends BaseApiController
 
         $invite = $this->inviteModel->findValidByToken((string) $token);
         if (!$invite) {
-            return $this->respondError('ההזמנה אינה תקפה או שפג תוקפה', 404);
+            return $this->respondError('The invitation is invalid or has expired', 404);
         }
 
         // The invite must be addressed to the logged-in user's email.
         if (strtolower((string) $authUser->email) !== strtolower($invite['email'])) {
-            return $this->respondError('ההזמנה אינה מיועדת לחשבון זה', 403);
+            return $this->respondError('This invitation is not intended for this account', 403);
         }
 
         $organizationId = (int) $invite['organization_id'];
@@ -186,7 +186,7 @@ class InvitationController extends BaseApiController
         return $this->respondSuccess([
             'token'         => $newJwt,
             'refresh_token' => $refreshToken,
-        ], 'הצטרפת לארגון בהצלחה');
+        ], 'You have joined the organization successfully');
     }
 
     private function checkSeatAvailability(int $organizationId)
@@ -198,7 +198,7 @@ class InvitationController extends BaseApiController
         );
 
         if ($maxEmployees <= 0) {
-            return $this->respondForbidden('התוכנית הנוכחית אינה כוללת ניהול עובדים');
+            return $this->respondForbidden('The current plan does not include employee management');
         }
 
         $organization = $this->orgModel->find($organizationId);
@@ -211,7 +211,7 @@ class InvitationController extends BaseApiController
         }
 
         if ($members->countAllResults() >= $maxEmployees) {
-            return $this->respondError('הארגון הגיע למגבלת העובדים', 409);
+            return $this->respondError('The organization has reached its employee limit', 409);
         }
 
         return null;

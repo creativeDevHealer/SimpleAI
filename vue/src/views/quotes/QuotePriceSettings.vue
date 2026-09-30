@@ -50,7 +50,7 @@ import QuoteBottomNav from '@/components/quotes/QuoteBottomNav.vue'
 
 /**
  * Screen 3.6 for users (the fourth tab inside a quote): choose between the
- * SimpleAI defaults and the organization's own price list, then edit it.
+ * inspectoAI defaults and the organization's own price list, then edit it.
  */
 defineProps({ bottomInset: { type: Number, default: 0 } })
 

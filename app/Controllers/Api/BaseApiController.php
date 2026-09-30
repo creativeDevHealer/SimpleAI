@@ -112,7 +112,7 @@ class BaseApiController extends Controller
      * Forbidden response (authenticated but lacking permission)
      * @param string $message
      */
-    protected function respondForbidden(string $message = 'אין לך הרשאה לבצע פעולה זו')
+    protected function respondForbidden(string $message = 'You do not have permission to perform this action')
     {
         return $this->respondError($message, 403);
     }
@@ -131,12 +131,12 @@ class BaseApiController extends Controller
     {
         $organizationId = (int) ($userData->organization_id ?? 0);
         if ($organizationId <= 0) {
-            return $this->respondForbidden('תוכנית המנוי שלך אינה כוללת ניהול ארגון');
+            return $this->respondForbidden('Your subscription plan does not include organization management');
         }
 
         $plan = (new SubscriptionService())->getOrganizationPlan($organizationId);
         if (!$plan || empty($plan['has_organization'])) {
-            return $this->respondForbidden('תוכנית המנוי שלך אינה כוללת ניהול ארגון. שדרג לחבילת מומחה כדי לגשת לתכונה זו.');
+            return $this->respondForbidden('Your subscription plan does not include organization management. Upgrade to the Expert plan to access this feature.');
         }
 
         return null;

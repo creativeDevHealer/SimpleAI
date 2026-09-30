@@ -89,7 +89,7 @@ class GptService
             ]);
         } catch (\Exception $e) {
             log_message('error', 'GptService: Network/CURL error: ' . $e->getMessage());
-            throw new \RuntimeException('שגיאת רשת בחיבור ל-OpenAI: ' . $e->getMessage());
+            throw new \RuntimeException('Network error connecting to OpenAI: ' . $e->getMessage());
         }
 
         $statusCode = $response->getStatusCode();
@@ -221,7 +221,7 @@ class GptService
         } catch (\RuntimeException $e) {
             if ($e->getMessage() === 'response_report_prompt_not_configured') {
                 log_message('error', 'GptService: response_report_prompt not configured in admin settings');
-                throw new \RuntimeException('השירות לא זמין כרגע. יש להגדיר פרומפט בהגדרות ניהול.');
+                throw new \RuntimeException('The service is currently unavailable. A prompt must be configured in the admin settings.');
             }
             throw $e;
         }
@@ -308,7 +308,7 @@ class GptService
         // If CURL itself failed
         if ($curlError !== null) {
             log_message('error', "GptService: batch {$batchNum} - CURL error: {$curlError}");
-            throw new \RuntimeException("שגיאת רשת בחיבור ל-OpenAI: {$curlError}");
+            throw new \RuntimeException("Network error connecting to OpenAI: {$curlError}");
         }
 
         $statusCode = $response->getStatusCode();

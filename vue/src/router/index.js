@@ -47,7 +47,7 @@ const routes = [
     name: "Login",
     component: LoginView,
     meta: {
-      title: "SimpleAI | Login",
+      title: "inspectoAI |Login",
       hideHeader: true,
       hideBottomNavigation: true,
       requiresGuest: true,
@@ -58,7 +58,7 @@ const routes = [
     name: "Register",
     component: RegisterView,
     meta: {
-      title: "SimpleAI | Register",
+      title: "inspectoAI |Register",
       hideHeader: true,
       hideBottomNavigation: true,
       requiresGuest: true,
@@ -69,7 +69,7 @@ const routes = [
     name: "ResetPassword",
     component: ResetPasswordView,
     meta: {
-      title: "SimpleAI | Reset Password",
+      title: "inspectoAI |Reset Password",
       hideHeader: true,
       hideBottomNavigation: true,
       requiresGuest: true,
@@ -80,7 +80,7 @@ const routes = [
     name: "CompleteProfile",
     component: CompleteProfileView,
     meta: {
-      title: "SimpleAI | Complete Profile",
+      title: "inspectoAI |Complete Profile",
       hideHeader: true,
       hideBottomNavigation: true,
       requiresAuth: true,
@@ -91,7 +91,7 @@ const routes = [
     name: "Policy",
     component: () => import("../views/PolicyView.vue"),
     meta: {
-      title: "SimpleAI | Privacy Policy",
+      title: "inspectoAI |Privacy Policy",
       hideBottomNavigation: true,
     },
   },
@@ -100,7 +100,7 @@ const routes = [
     name: "Home",
     component: Home,
     meta: {
-      title: "SimpleAI | Home",
+      title: "inspectoAI |Home",
       requiresAuth: true,
     },
   },
@@ -109,7 +109,7 @@ const routes = [
     name: "Contact",
     component: Contact,
     meta: {
-      title: "SimpleAI | Contact",
+      title: "inspectoAI |Contact",
       requiresAuth: true,
     },
   },
@@ -118,7 +118,7 @@ const routes = [
     name: "ReportTypeSelection",
     component: ReportTypeSelection,
     meta: {
-      title: "SimpleAI | Select Report Type",
+      title: "inspectoAI |Select Report Type",
       requiresAuth: true,
       pageBackground:
         "linear-gradient(to bottom, #e8f5e9 0%, #f1f8e9 50%, #fff9c4 100%)",
@@ -130,7 +130,7 @@ const routes = [
     name: "InspectorsList",
     component: InspectorsList,
     meta: {
-      title: "SimpleAI | Manage Inspectors",
+      title: "inspectoAI |Manage Inspectors",
       requiresAuth: true,
       hideBottomNavigation: true,
     },
@@ -140,7 +140,7 @@ const routes = [
     name: "InspectorAdd",
     component: InspectorForm,
     meta: {
-      title: "SimpleAI | Add Inspector",
+      title: "inspectoAI |Add Inspector",
       requiresAuth: true,
       hideBottomNavigation: true,
     },
@@ -150,7 +150,7 @@ const routes = [
     name: "InspectorEdit",
     component: InspectorForm,
     meta: {
-      title: "SimpleAI | Edit Inspector",
+      title: "inspectoAI |Edit Inspector",
       requiresAuth: true,
       hideBottomNavigation: true,
     },
@@ -160,7 +160,7 @@ const routes = [
     name: "Profile",
     component: ProfileView,
     meta: {
-      title: "SimpleAI | My Profile",
+      title: "inspectoAI |My Profile",
       requiresAuth: true,
       requiresPermission: "view_profile",
     },
@@ -170,7 +170,7 @@ const routes = [
     name: "ProfileEdit",
     component: ProfileEdit,
     meta: {
-      title: "SimpleAI | Edit Profile",
+      title: "inspectoAI |Edit Profile",
       requiresAuth: true,
       requiresPermission: "view_profile",
       hideBottomNavigation: true,
@@ -181,7 +181,7 @@ const routes = [
     name: "SettingsHub",
     component: () => import("../views/SettingsHub.vue"),
     meta: {
-      title: "SimpleAI | Settings",
+      title: "inspectoAI |Settings",
       requiresAuth: true,
       // Open to anyone with at least one org-management permission.
       requiresPermission: [
@@ -204,7 +204,7 @@ const routes = [
     name: "OrganizationHub",
     component: () => import("../views/OrganizationHub.vue"),
     meta: {
-      title: "SimpleAI | Organisation Management",
+      title: "inspectoAI |Organisation Management",
       requiresAuth: true,
       requiresPermission: [
         "control_header",
@@ -219,7 +219,7 @@ const routes = [
     name: "InviteAccept",
     component: () => import("../views/InviteAccept.vue"),
     meta: {
-      title: "SimpleAI | Join Organisation",
+      title: "inspectoAI |Join Organisation",
       hideHeader: true,
       hideBottomNavigation: true,
     },
@@ -229,7 +229,7 @@ const routes = [
     name: "Subscription",
     component: SubscriptionView,
     meta: {
-      title: "SimpleAI | Subscription",
+      title: "inspectoAI |Subscription",
       requiresAuth: true,
       requiresPermission: "view_subscription",
     },
@@ -239,7 +239,7 @@ const routes = [
     name: "ReportCreateBaseInfo",
     component: ReportCreateBaseInfo,
     meta: {
-      title: "SimpleAI | New Report - Details",
+      title: "inspectoAI |New Report - Details",
       requiresAuth: true,
       requiresPermission: ["create_reports", "edit_reports"],
       hideBottomNavigation: true,
@@ -250,7 +250,7 @@ const routes = [
     name: "ReportManagement",
     component: ReportManagement,
     meta: {
-      title: "SimpleAI | Report Management",
+      title: "inspectoAI |Report Management",
       requiresAuth: true,
       requiresPermission: ["create_reports", "edit_reports"],
     },
@@ -260,7 +260,7 @@ const routes = [
     name: "MyReports",
     component: MyReportsView,
     meta: {
-      title: "SimpleAI | My Reports",
+      title: "inspectoAI |My Reports",
       requiresAuth: true,
     },
   },
@@ -269,7 +269,7 @@ const routes = [
     name: "FolderView",
     component: FolderView,
     meta: {
-      title: "SimpleAI | Folder",
+      title: "inspectoAI |Folder",
       requiresAuth: true,
     },
   },
@@ -278,7 +278,7 @@ const routes = [
     name: "SelectCategory",
     component: SelectCategory,
     meta: {
-      title: "SimpleAI | Select Category",
+      title: "inspectoAI |Select Category",
       requiresAuth: true,
     },
   },
@@ -287,7 +287,7 @@ const routes = [
     name: "MyCategories",
     component: MyCategories,
     meta: {
-      title: "SimpleAI | My Categories",
+      title: "inspectoAI |My Categories",
       requiresAuth: true,
     },
   },
@@ -296,7 +296,7 @@ const routes = [
     name: "CategoryForm",
     component: () => import("../views/CategoryForm.vue"),
     meta: {
-      title: "SimpleAI | Category Form",
+      title: "inspectoAI |Category Form",
       requiresAuth: true,
       hideBottomNavigation: true,
     },
@@ -306,7 +306,7 @@ const routes = [
     name: "AddIssue",
     component: AddIssue,
     meta: {
-      title: "SimpleAI | Add Issue",
+      title: "inspectoAI |Add Issue",
       requiresAuth: true,
       hideBottomNavigation: true,
     },
@@ -316,7 +316,7 @@ const routes = [
     name: "ImageEditor",
     component: ImageEditor,
     meta: {
-      title: "SimpleAI | Edit Image",
+      title: "inspectoAI |Edit Image",
       requiresAuth: true,
       hideHeader: true,
       hideBottomNavigation: true,
@@ -327,7 +327,7 @@ const routes = [
     name: "ImageEditorDemo",
     component: ImageEditorDemo,
     meta: {
-      title: "SimpleAI | Image Editor Demo",
+      title: "inspectoAI |Image Editor Demo",
       requiresAuth: true,
       hideHeader: true,
       hideBottomNavigation: true,
@@ -340,7 +340,7 @@ const routes = [
     name: "WorkLogCreate",
     component: () => import("../views/WorkLogCreate.vue"),
     meta: {
-      title: "SimpleAI | New Work Log",
+      title: "inspectoAI |New Work Log",
       requiresAuth: true,
       requiresPermission: ["create_reports"],
       hideBottomNavigation: true,
@@ -351,7 +351,7 @@ const routes = [
     name: "WorkLogEdit",
     component: () => import("../views/WorkLogCreate.vue"),
     meta: {
-      title: "SimpleAI | Edit Work Log",
+      title: "inspectoAI |Edit Work Log",
       requiresAuth: true,
       requiresPermission: ["edit_reports"],
       hideBottomNavigation: true,
@@ -364,7 +364,7 @@ const routes = [
     name: "SupervisionCreate",
     component: () => import("../views/SupervisionCreate.vue"),
     meta: {
-      title: "SimpleAI | New Findings Summary",
+      title: "inspectoAI |New Findings Summary",
       requiresAuth: true,
       requiresPermission: ["create_reports"],
       hideBottomNavigation: true,
@@ -375,7 +375,7 @@ const routes = [
     name: "SupervisionEdit",
     component: () => import("../views/SupervisionCreate.vue"),
     meta: {
-      title: "SimpleAI | Edit Findings Summary",
+      title: "inspectoAI |Edit Findings Summary",
       requiresAuth: true,
       requiresPermission: ["edit_reports"],
       hideBottomNavigation: true,
@@ -388,7 +388,7 @@ const routes = [
     name: "MeetingSummaryCreate",
     component: () => import("../views/MeetingSummaryCreate.vue"),
     meta: {
-      title: "SimpleAI | New Meeting Summary",
+      title: "inspectoAI |New Meeting Summary",
       requiresAuth: true,
       requiresPermission: ["create_reports"],
       hideBottomNavigation: true,
@@ -399,7 +399,7 @@ const routes = [
     name: "MeetingSummaryEdit",
     component: () => import("../views/MeetingSummaryCreate.vue"),
     meta: {
-      title: "SimpleAI | Edit Meeting Summary",
+      title: "inspectoAI |Edit Meeting Summary",
       requiresAuth: true,
       requiresPermission: ["edit_reports"],
       hideBottomNavigation: true,
@@ -410,7 +410,7 @@ const routes = [
     name: "ResponseReportCreate",
     component: ReportCreateBaseInfo,
     meta: {
-      title: "SimpleAI | New Response Report",
+      title: "inspectoAI |New Response Report",
       requiresAuth: true,
       requiresPermission: ["create_reports"],
       hideBottomNavigation: true,
@@ -422,7 +422,7 @@ const routes = [
     name: "ResponseReportEdit",
     component: ReportCreateBaseInfo,
     meta: {
-      title: "SimpleAI | Edit Response Report Details",
+      title: "inspectoAI |Edit Response Report Details",
       requiresAuth: true,
       requiresPermission: ["edit_reports"],
       hideBottomNavigation: true,
@@ -437,7 +437,7 @@ const routes = [
     name: "ResponseReportClaims",
     component: () => import("../views/ResponseReportClaims.vue"),
     meta: {
-      title: "SimpleAI | Report Claims",
+      title: "inspectoAI |Report Claims",
       requiresAuth: true,
       requiresPermission: ["edit_reports"],
     },
@@ -447,7 +447,7 @@ const routes = [
     name: "ClaimEdit",
     component: () => import("../views/ClaimEdit.vue"),
     meta: {
-      title: "SimpleAI | Edit Claim",
+      title: "inspectoAI |Edit Claim",
       requiresAuth: true,
       requiresPermission: ["edit_reports"],
       hideBottomNavigation: true,
@@ -462,7 +462,7 @@ const routes = [
     name: "QuotesHub",
     component: () => import("../views/quotes/QuotesHub.vue"),
     meta: {
-      title: "SimpleAI | Price Quotes",
+      title: "inspectoAI |Price Quotes",
       requiresAuth: true,
       pageBackground:
         "linear-gradient(to bottom, #e8f5e9 0%, #f1f8e9 50%, #fff9c4 100%)",
@@ -473,7 +473,7 @@ const routes = [
     name: "QuoteCreate",
     component: () => import("../views/quotes/QuoteDetails.vue"),
     meta: {
-      title: "SimpleAI | New Quote",
+      title: "inspectoAI |New Quote",
       requiresAuth: true,
       requiresPermission: ["create_reports"],
       hideBottomNavigation: true,
@@ -483,55 +483,55 @@ const routes = [
     path: "/quotes/:quoteId/details",
     name: "QuoteDetails",
     component: () => import("../views/quotes/QuoteDetails.vue"),
-    meta: { title: "SimpleAI | Quote Details", requiresAuth: true, hideBottomNavigation: true },
+    meta: { title: "inspectoAI |Quote Details", requiresAuth: true, hideBottomNavigation: true },
   },
   {
     path: "/quotes/:quoteId/drawing",
     name: "QuoteDrawing",
     component: () => import("../views/quotes/QuoteDrawing.vue"),
-    meta: { title: "SimpleAI | Drawing", requiresAuth: true, hideBottomNavigation: true },
+    meta: { title: "inspectoAI |Drawing", requiresAuth: true, hideBottomNavigation: true },
   },
   {
     path: "/quotes/:quoteId/quantities",
     name: "QuoteQuantities",
     component: () => import("../views/quotes/QuoteQuantities.vue"),
-    meta: { title: "SimpleAI | Quantities", requiresAuth: true, hideBottomNavigation: true },
+    meta: { title: "inspectoAI |Quantities", requiresAuth: true, hideBottomNavigation: true },
   },
   {
     path: "/quotes/:quoteId/document",
     name: "QuoteDocument",
     component: () => import("../views/quotes/QuoteDocument.vue"),
-    meta: { title: "SimpleAI | Price Quote", requiresAuth: true, hideBottomNavigation: true },
+    meta: { title: "inspectoAI |Price Quote", requiresAuth: true, hideBottomNavigation: true },
   },
   {
     path: "/quotes/:quoteId/pricing",
     name: "QuotePricing",
     component: () => import("../views/quotes/QuotePriceSettings.vue"),
-    meta: { title: "SimpleAI | Price Settings", requiresAuth: true, hideBottomNavigation: true },
+    meta: { title: "inspectoAI |Price Settings", requiresAuth: true, hideBottomNavigation: true },
   },
   {
     path: "/quotes/:quoteId/scan",
     name: "QuoteScan",
     component: () => import("../views/quotes/QuoteScan.vue"),
-    meta: { title: "SimpleAI | Scan", requiresAuth: true, hideBottomNavigation: true },
+    meta: { title: "inspectoAI |Scan", requiresAuth: true, hideBottomNavigation: true },
   },
   {
     path: "/quotes/:quoteId/scan-result",
     name: "QuoteScanResult",
     component: () => import("../views/quotes/QuoteScanResult.vue"),
-    meta: { title: "SimpleAI | Scan Result", requiresAuth: true, hideBottomNavigation: true },
+    meta: { title: "inspectoAI |Scan Result", requiresAuth: true, hideBottomNavigation: true },
   },
   {
     path: "/quotes/:quoteId/plan",
     name: "QuotePlan",
     component: () => import("../views/quotes/QuotePlan.vue"),
-    meta: { title: "SimpleAI | Plan", requiresAuth: true, hideBottomNavigation: true },
+    meta: { title: "inspectoAI |Plan", requiresAuth: true, hideBottomNavigation: true },
   },
   {
     path: "/price-settings",
     name: "PriceSettings",
     component: () => import("../views/quotes/QuotePriceSettings.vue"),
-    meta: { title: "SimpleAI | Price Settings", requiresAuth: true },
+    meta: { title: "inspectoAI |Price Settings", requiresAuth: true },
   },
 
   // Customer invoices (screen 3.5)
@@ -539,13 +539,13 @@ const routes = [
     path: "/invoices",
     name: "Invoices",
     component: () => import("../views/invoices/InvoicesList.vue"),
-    meta: { title: "SimpleAI | Invoices", requiresAuth: true },
+    meta: { title: "inspectoAI |Invoices", requiresAuth: true },
   },
   {
     path: "/invoices/:invoiceId",
     name: "InvoiceEditor",
     component: () => import("../views/invoices/InvoiceEditor.vue"),
-    meta: { title: "SimpleAI | Invoice", requiresAuth: true, hideBottomNavigation: true },
+    meta: { title: "inspectoAI |Invoice", requiresAuth: true, hideBottomNavigation: true },
   },
 
   // Documents a client opens from a link — no login (remote quote signing)
@@ -580,7 +580,7 @@ const routes = [
         name: "AdminDashboard",
         component: AdminDashboard,
         meta: {
-          title: "SimpleAI | לוח בקרה",
+          title: "inspectoAI |לוח בקרה",
         },
       },
       {
@@ -588,7 +588,7 @@ const routes = [
         name: "AdminUsers",
         component: AdminUsers,
         meta: {
-          title: "SimpleAI | ניהול משתמשים",
+          title: "inspectoAI |ניהול משתמשים",
         },
       },
       {
@@ -596,7 +596,7 @@ const routes = [
         name: "AdminUserControl",
         component: () => import("../views/admin/UserControl.vue"),
         meta: {
-          title: "SimpleAI | בקרת משתמש",
+          title: "inspectoAI |בקרת משתמש",
         },
       },
       {
@@ -604,7 +604,7 @@ const routes = [
         name: "AdminOrganizations",
         component: AdminOrganizations,
         meta: {
-          title: "SimpleAI | ניהול ארגונים",
+          title: "inspectoAI |ניהול ארגונים",
         },
       },
       {
@@ -612,7 +612,7 @@ const routes = [
         name: "AdminSubscriptions",
         component: AdminSubscriptions,
         meta: {
-          title: "SimpleAI | ניהול מנויים",
+          title: "inspectoAI |ניהול מנויים",
         },
       },
       {
@@ -620,7 +620,7 @@ const routes = [
         name: "AdminPlans",
         component: AdminPlans,
         meta: {
-          title: "SimpleAI | ניהול תוכניות",
+          title: "inspectoAI |ניהול תוכניות",
         },
       },
       {
@@ -628,7 +628,7 @@ const routes = [
         name: "AdminCategories",
         component: GlobalCategories,
         meta: {
-          title: "SimpleAI | ניהול קטגוריות",
+          title: "inspectoAI |ניהול קטגוריות",
         },
       },
       {
@@ -636,7 +636,7 @@ const routes = [
         name: "AdminAreas",
         component: GlobalAreas,
         meta: {
-          title: "SimpleAI | ניהול אזורים",
+          title: "inspectoAI |ניהול אזורים",
         },
       },
       {
@@ -644,7 +644,7 @@ const routes = [
         name: "AdminStandards",
         component: GlobalStandards,
         meta: {
-          title: "SimpleAI | ניהול תקנים",
+          title: "inspectoAI |ניהול תקנים",
         },
       },
       {
@@ -652,7 +652,7 @@ const routes = [
         name: "AdminTags",
         component: AdminTags,
         meta: {
-          title: "SimpleAI | ניהול תגיות",
+          title: "inspectoAI |ניהול תגיות",
         },
       },
       {
@@ -660,7 +660,7 @@ const routes = [
         name: "AdminCoupons",
         component: () => import("../views/admin/Coupons.vue"),
         meta: {
-          title: "SimpleAI | ניהול קופונים",
+          title: "inspectoAI |ניהול קופונים",
         },
       },
       {
@@ -668,7 +668,7 @@ const routes = [
         name: "AdminSettings",
         component: AdminSettings,
         meta: {
-          title: "SimpleAI | הגדרות מערכת",
+          title: "inspectoAI |הגדרות מערכת",
         },
       },
       {
@@ -676,7 +676,7 @@ const routes = [
         name: "AdminQuotePricing",
         component: () => import("../views/admin/QuotePricingAdmin.vue"),
         meta: {
-          title: "SimpleAI | תמחור הצעות",
+          title: "inspectoAI |תמחור הצעות",
         },
       },
     ],

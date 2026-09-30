@@ -15,6 +15,7 @@ class DocumentFolderAccessService
         'worklog' => 'work_logs',
         'supervision' => 'supervision_reports',
         'meeting' => 'meeting_summary_reports',
+        'quote' => 'quotes',
     ];
 
     private BaseConnection $db;

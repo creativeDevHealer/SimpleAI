@@ -58,16 +58,16 @@ class AdminCouponController extends BaseApiController
         $isActive = isset($data['is_active']) ? (int)$data['is_active'] : 1;
 
         if (empty($name)) {
-            return $this->respondError('שם הקופון נדרש', 400);
+            return $this->respondError('Coupon name is required', 400);
         }
         if (empty($code)) {
-            return $this->respondError('קוד הקופון נדרש', 400);
+            return $this->respondError('Coupon code is required', 400);
         }
         if (!preg_match('/^[A-Z0-9_-]+$/', $code)) {
-            return $this->respondError('קוד הקופון יכול להכיל אותיות באנגלית, מספרים, מקף ומקף תחתון בלבד', 400);
+            return $this->respondError('The coupon code may contain only English letters, numbers, hyphens and underscores', 400);
         }
         if ($discountPercent <= 0 || $discountPercent > 100) {
-            return $this->respondError('אחוז הנחה חייב להיות בין 1 ל-100', 400);
+            return $this->respondError('The discount percentage must be between 1 and 100', 400);
         }
 
         // Check code uniqueness (including soft-deleted)
@@ -75,7 +75,7 @@ class AdminCouponController extends BaseApiController
             ->where('UPPER(code)', $code)
             ->first();
         if ($existing) {
-            return $this->respondError('קוד קופון זה כבר קיים במערכת', 400);
+            return $this->respondError('This coupon code already exists', 400);
         }
 
         $insertData = [
@@ -89,11 +89,11 @@ class AdminCouponController extends BaseApiController
 
         $id = $this->couponModel->insert($insertData);
         if (!$id) {
-            return $this->respondError('שגיאה ביצירת הקופון', 500);
+            return $this->respondError('Failed to create the coupon', 500);
         }
 
         $coupon = $this->couponModel->find($id);
-        return $this->respondSuccess($coupon, 'הקופון נוצר בהצלחה');
+        return $this->respondSuccess($coupon, 'Coupon created successfully');
     }
 
     /**
@@ -107,7 +107,7 @@ class AdminCouponController extends BaseApiController
 
         $coupon = $this->couponModel->withDeleted()->find($id);
         if (!$coupon) {
-            return $this->respondError('קופון לא נמצא', 404);
+            return $this->respondError('Coupon not found', 404);
         }
 
         $data = $this->request->getJSON(true);
@@ -116,7 +116,7 @@ class AdminCouponController extends BaseApiController
         if (isset($data['name'])) {
             $name = trim($data['name']);
             if (empty($name)) {
-                return $this->respondError('שם הקופון נדרש', 400);
+                return $this->respondError('Coupon name is required', 400);
             }
             $updateData['name'] = $name;
         }
@@ -124,10 +124,10 @@ class AdminCouponController extends BaseApiController
         if (isset($data['code'])) {
             $code = strtoupper(trim($data['code']));
             if (empty($code)) {
-                return $this->respondError('קוד הקופון נדרש', 400);
+                return $this->respondError('Coupon code is required', 400);
             }
             if (!preg_match('/^[A-Z0-9_-]+$/', $code)) {
-                return $this->respondError('קוד הקופון יכול להכיל אותיות באנגלית, מספרים, מקף ומקף תחתון בלבד', 400);
+                return $this->respondError('The coupon code may contain only English letters, numbers, hyphens and underscores', 400);
             }
             // Check uniqueness excluding current
             $existing = $this->couponModel->withDeleted()
@@ -135,7 +135,7 @@ class AdminCouponController extends BaseApiController
                 ->where('id !=', $id)
                 ->first();
             if ($existing) {
-                return $this->respondError('קוד קופון זה כבר קיים במערכת', 400);
+                return $this->respondError('This coupon code already exists', 400);
             }
             $updateData['code'] = $code;
         }
@@ -143,7 +143,7 @@ class AdminCouponController extends BaseApiController
         if (isset($data['discount_percent'])) {
             $discountPercent = (float)$data['discount_percent'];
             if ($discountPercent <= 0 || $discountPercent > 100) {
-                return $this->respondError('אחוז הנחה חייב להיות בין 1 ל-100', 400);
+                return $this->respondError('The discount percentage must be between 1 and 100', 400);
             }
             $updateData['discount_percent'] = $discountPercent;
         }
@@ -157,13 +157,13 @@ class AdminCouponController extends BaseApiController
         }
 
         if (empty($updateData)) {
-            return $this->respondError('אין נתונים לעדכון', 400);
+            return $this->respondError('No data to update', 400);
         }
 
         $this->couponModel->update($id, $updateData);
         $coupon = $this->couponModel->withDeleted()->find($id);
 
-        return $this->respondSuccess($coupon, 'הקופון עודכן בהצלחה');
+        return $this->respondSuccess($coupon, 'Coupon updated successfully');
     }
 
     /**
@@ -177,12 +177,12 @@ class AdminCouponController extends BaseApiController
 
         $coupon = $this->couponModel->find($id);
         if (!$coupon) {
-            return $this->respondError('קופון לא נמצא', 404);
+            return $this->respondError('Coupon not found', 404);
         }
 
         $this->couponModel->delete($id);
 
-        return $this->respondSuccess(null, 'הקופון נמחק בהצלחה');
+        return $this->respondSuccess(null, 'Coupon deleted successfully');
     }
 
     /**

@@ -148,7 +148,9 @@
                                     report.title || $t('report.folder.noTitle')) :
                                     report.reportType === 'worklog' ? (report.file_name || report.project_name ||
                                         $t('report.folder.noTitle')) :
-                                        (report.file_name || $t('report.folder.noTitle')) }}</h3>
+                                        report.reportType === 'quote' ? (report.title || report.file_name ||
+                                            $t('report.folder.noTitle')) :
+                                            (report.file_name || $t('report.folder.noTitle')) }}</h3>
                                 <div class="meta-row">
                                     <p class="report-date">{{ $t('report.folder.updatedAt') }}{{
                                         formatDate(report.updated_at || report.created_at) }}</p>
@@ -167,9 +169,11 @@
                                             class="supervision-tag-badge">{{ t('report.folder.typeLabels.supervision') }}</span>
                                         <span v-else-if="report.reportType === 'meeting'"
                                             class="meeting-tag-badge">{{ t('report.folder.typeLabels.meeting') }}</span>
+                                        <span v-else-if="report.reportType === 'quote'"
+                                            class="quote-tag-badge">{{ t('report.folder.typeLabels.quote') }}</span>
                                         <span v-else class="regular-tag-badge">{{ t('report.folder.typeLabels.regular') }}</span>
                                         <span v-if="report.status" :class="['status-badge', `status-${report.status}`]">
-                                            {{ getStatusText(report.status) }}
+                                            {{ getStatusText(report.status, report.reportType) }}
                                         </span>
                                     </div>
                                 </div>
@@ -340,6 +344,34 @@
                             </button>
                             <button v-if="authStore.canDuplicateReports" @click.stop="duplicateMeetingSummary(report)"
                                 class="btn-action btn-duplicate">
+                                <v-icon size="20">mdi-content-copy</v-icon>
+                                <span>{{ $t('report.folder.actions.duplicate') }}</span>
+                            </button>
+                            <button v-if="authStore.canAssignFolders && authStore.canEditReports"
+                                @click.stop="moveReport(report)" class="btn-action btn-move"
+                                :title="$t('report.folder.actions.move')">
+                                <v-icon size="20">mdi-folder-move-outline</v-icon>
+                                <span>{{ $t('report.folder.actions.move') }}</span>
+                            </button>
+                            <button v-if="authStore.canDeleteReports" @click.stop="confirmDelete(report)"
+                                class="btn-action btn-delete" :title="$t('report.folder.actions.delete')">
+                                <v-icon size="20">mdi-delete-outline</v-icon>
+                                <span>{{ $t('report.folder.actions.delete') }}</span>
+                            </button>
+                        </div>
+                        <div class="report-actions" v-else-if="report.reportType === 'quote'">
+                            <button v-if="hasGeneratedPdf(report)" @click.stop="viewReportPdf(report)"
+                                class="btn-action btn-view" :title="$t('report.folder.actions.view')">
+                                <v-icon size="20">mdi-magnify</v-icon>
+                                <span>{{ $t('report.folder.actions.view') }}</span>
+                            </button>
+                            <button v-if="hasGeneratedPdf(report)" @click.stop="downloadReportPdf(report)"
+                                class="btn-action btn-download" :title="$t('report.folder.actions.download')">
+                                <v-icon size="20">mdi-file-download-outline</v-icon>
+                                <span>{{ $t('report.folder.actions.download') }}</span>
+                            </button>
+                            <button v-if="authStore.canDuplicateReports" @click.stop="duplicateQuote(report)"
+                                class="btn-action btn-duplicate" :title="$t('report.folder.actions.duplicate')">
                                 <v-icon size="20">mdi-content-copy</v-icon>
                                 <span>{{ $t('report.folder.actions.duplicate') }}</span>
                             </button>
@@ -674,6 +706,7 @@ import { useResponseReportStore } from '@/stores/responseReport'
 import { useWorkLogStore } from '@/stores/workLog'
 import { useSupervisionReportStore } from '@/stores/supervisionReport'
 import { useMeetingSummaryStore } from '@/stores/meetingSummary'
+import { useQuotesStore } from '@/stores/quotes'
 import { useAuthStore } from '../stores/auth'
 import { useSnackbar } from '@/composables/useSnackbar'
 import ShareDialog from '../components/ShareDialog.vue'
@@ -697,6 +730,7 @@ import { appConfig } from '@/config/env'
 import { collectDescendantFolderUuids, getDocumentKey, getFolderMoveTargets } from '@/utils/folderHierarchy'
 import { getToken } from '@/utils/tokenStorage'
 import { exportReportsToExcel } from '@/services/ReportExcelExportService'
+import { quotePdfUrl } from '@/services/QuoteService'
 
 const NO_PDF_FOLDER_ID = 'no-pdf-folder'
 const REGULAR_REPORTS_FOLDER_ID = 'regular-reports-folder'
@@ -704,6 +738,7 @@ const RESPONSE_REPORTS_FOLDER_ID = 'response-reports-folder'
 const WORKLOGS_FOLDER_ID = 'worklogs-folder'
 const SUPERVISION_REPORTS_FOLDER_ID = 'supervision-reports-folder'
 const MEETING_SUMMARY_FOLDER_ID = 'meeting-summary-folder'
+const QUOTES_FOLDER_ID = 'quotes-folder'
 
 const router = useRouter()
 const route = useRoute()
@@ -714,6 +749,7 @@ const responseReportStore = useResponseReportStore()
 const workLogStore = useWorkLogStore()
 const supervisionStore = useSupervisionReportStore()
 const meetingSummaryStore = useMeetingSummaryStore()
+const quotesStore = useQuotesStore()
 const authStore = useAuthStore()
 const { showSnackbar } = useSnackbar()
 const { syncSingleReport, isSyncing } = useSyncStatus()
@@ -824,9 +860,11 @@ const isResponseReportsFolder = computed(() => folderId.value === RESPONSE_REPOR
 const isWorklogsFolder = computed(() => folderId.value === WORKLOGS_FOLDER_ID)
 const isSupervisionReportsFolder = computed(() => folderId.value === SUPERVISION_REPORTS_FOLDER_ID)
 const isMeetingSummaryFolder = computed(() => folderId.value === MEETING_SUMMARY_FOLDER_ID)
+const isQuotesFolder = computed(() => folderId.value === QUOTES_FOLDER_ID)
 const isTypeVirtualFolder = computed(() =>
     isRegularReportsFolder.value || isResponseReportsFolder.value ||
-    isWorklogsFolder.value || isSupervisionReportsFolder.value || isMeetingSummaryFolder.value
+    isWorklogsFolder.value || isSupervisionReportsFolder.value || isMeetingSummaryFolder.value ||
+    isQuotesFolder.value
 )
 
 const SYSTEM_FOLDER_INDICATORS = {
@@ -835,6 +873,7 @@ const SYSTEM_FOLDER_INDICATORS = {
     [WORKLOGS_FOLDER_ID]: { emoji: '📄', className: 'folder-heading-icon--worklog' },
     [SUPERVISION_REPORTS_FOLDER_ID]: { emoji: '🔍', className: 'folder-heading-icon--supervision' },
     [MEETING_SUMMARY_FOLDER_ID]: { emoji: '📝', className: 'folder-heading-icon--meeting' },
+    [QUOTES_FOLDER_ID]: { emoji: '🧾', className: 'folder-heading-icon--quote' },
     [NO_PDF_FOLDER_ID]: { emoji: '⏳', className: 'folder-heading-icon--pending' },
 }
 
@@ -965,6 +1004,15 @@ const meetingSummariesInFolder = computed(() => {
     return meetingSummaryStore.reports.filter(r => isDocumentInCurrentFolder(r, 'meeting') && !r.deleted_at)
 })
 
+// הצעות מחיר השייכות לתיקייה זו
+const quotesInFolder = computed(() => {
+    if (isNoPdfFolder.value) return []
+    if (currentFolder.value?.is_default === 1) {
+        return quotesStore.quotes.filter(r => !r.deleted_at)
+    }
+    return quotesStore.quotes.filter(r => isDocumentInCurrentFolder(r, 'quote') && !r.deleted_at)
+})
+
 const reportSortOptions = computed(() => [
     { title: t('report.folder.sort.updated'), value: 'updated' },
     { title: t('report.folder.sort.created'), value: 'created' },
@@ -1020,14 +1068,20 @@ const allReportsInFolder = computed(() => {
             .map(r => ({ ...r, reportType: 'meeting' }))
             .sort(compareReports)
     }
+    if (isQuotesFolder.value) {
+        return quotesStore.quotes.filter(r => !r.deleted_at)
+            .map(r => ({ ...r, reportType: 'quote' }))
+            .sort(compareReports)
+    }
 
     const regular = reportsInFolder.value.map(r => ({ ...r, reportType: 'regular' }))
     const response = responseReportsInFolder.value.map(r => ({ ...r, reportType: 'response' }))
     const worklogs = workLogsInFolder.value.map(r => ({ ...r, reportType: 'worklog' }))
     const supervision = supervisionReportsInFolder.value.map(r => ({ ...r, reportType: 'supervision' }))
     const meeting = meetingSummariesInFolder.value.map(r => ({ ...r, reportType: 'meeting' }))
+    const quotes = quotesInFolder.value.map(r => ({ ...r, reportType: 'quote' }))
 
-    return [...regular, ...response, ...worklogs, ...supervision, ...meeting]
+    return [...regular, ...response, ...worklogs, ...supervision, ...meeting, ...quotes]
         .sort(compareReports)
 })
 
@@ -1536,6 +1590,8 @@ const viewReport = (report) => {
         router.push(`/response-report/${reportId}/claims`)
     } else if (report.reportType === 'worklog') {
         router.push(`/work-log/${reportId}/edit`)
+    } else if (report.reportType === 'quote') {
+        router.push(`/quotes/${reportId}/document`)
     } else {
         router.push({ name: 'ReportManagement', params: { reportId } })
     }
@@ -1573,9 +1629,16 @@ const downloadReport = async (report) => {
     }
 }
 
-const hasGeneratedPdf = (report) => report?.reportType === 'regular'
-    ? report?.has_current_user_pdf === true || report?.has_current_user_pdf === 1
-    : report?.status === 'completed'
+const hasGeneratedPdf = (report) => {
+    if (report?.reportType === 'regular') {
+        return report?.has_current_user_pdf === true || report?.has_current_user_pdf === 1
+    }
+    // A quote keeps its own PDF: it exists as soon as the user produced it once.
+    if (report?.reportType === 'quote') {
+        return report?.has_pdf === true || report?.has_pdf === 1
+    }
+    return report?.status === 'completed'
+}
 
 const pdfViewUrl = async (report) => {
     const base = getApiBaseUrl()
@@ -1585,6 +1648,7 @@ const pdfViewUrl = async (report) => {
         case 'supervision': return `${base}/supervision-reports/view/${u}`
         case 'meeting': return `${base}/meeting-summaries/view/${u}`
         case 'response': return `${base}/response-reports/view/${u}`
+        case 'quote': return quotePdfUrl(u)
         default: {
             const token = await getToken()
             return `${base}/pdf/mine/${u}?token=${encodeURIComponent(token || '')}`
@@ -1769,6 +1833,7 @@ const loadFolderData = async (
                 [WORKLOGS_FOLDER_ID]: t('common.workLogs'),
                 [SUPERVISION_REPORTS_FOLDER_ID]: t('report.folder.virtualFolders.supervision'),
                 [MEETING_SUMMARY_FOLDER_ID]: t('report.folder.virtualFolders.meeting'),
+                [QUOTES_FOLDER_ID]: t('report.folder.virtualFolders.quote'),
             }
             currentFolder.value = { uuid: folderId.value, name: nameMap[folderId.value] || t('common.folder') }
             folderReportUuids.value = []
@@ -1825,10 +1890,15 @@ const performDelete = async () => {
                 await supervisionStore.deleteReport(reportToDelete.value.uuid)
             } else if (reportToDelete.value.reportType === 'meeting') {
                 await meetingSummaryStore.deleteReport(reportToDelete.value.uuid)
+            } else if (reportToDelete.value.reportType === 'quote') {
+                await quotesStore.deleteQuote(reportToDelete.value.uuid)
             } else {
                 await reportStore.deleteReport(reportToDelete.value.uuid, reportToDelete.value.uuid)
             }
-            await foldersStore.removeReportFromFolder(reportToDelete.value.uuid)
+            await foldersStore.removeReportFromFolder(
+                reportToDelete.value.uuid,
+                reportToDelete.value.reportType || 'regular',
+            )
             // Reload folder reports after delete
             await loadFolderData()
         } catch (error) {
@@ -1849,8 +1919,11 @@ const formatDate = (dateString) => {
     })
 }
 
-const getStatusText = (status) => {
-    return t(`report.folder.status.${status}`, status)
+const getStatusText = (status, reportType = null) => {
+    // A quote has its own life cycle (draft, sent, signed, cancelled).
+    return reportType === 'quote'
+        ? t(`quotes.status.${status}`, status)
+        : t(`report.folder.status.${status}`, status)
 }
 
 const closeMoveDialog = () => {
@@ -1873,9 +1946,17 @@ const getDeleteConfirmMessage = () => {
         ? reportToDelete.value.title
         : type === 'worklog'
             ? (reportToDelete.value.project_name || reportToDelete.value.file_name || t('common.untitled'))
-            : (reportToDelete.value.file_name || t('common.untitled'))
+            : type === 'quote'
+                ? (reportToDelete.value.title || reportToDelete.value.file_name || t('common.untitled'))
+                : (reportToDelete.value.file_name || t('common.untitled'))
 
-    const reportType = type === 'response' ? t('report.folder.reportTypeNames.response') : type === 'worklog' ? t('report.folder.reportTypeNames.worklog') : t('report.folder.reportTypeNames.regular')
+    const reportType = type === 'response'
+        ? t('report.folder.reportTypeNames.response')
+        : type === 'worklog'
+            ? t('report.folder.reportTypeNames.worklog')
+            : type === 'quote'
+                ? t('report.folder.reportTypeNames.quote')
+                : t('report.folder.reportTypeNames.regular')
 
     return t('report.folder.deleteTypedConfirm', { type: reportType, name: reportName })
 }
@@ -1897,6 +1978,24 @@ const editMeetingSummary = (report) => {
     router.push(`/meeting-summary/${report.uuid}/edit`)
 }
 
+const editQuote = (report) => {
+    router.push(`/quotes/${report.uuid}/document`)
+}
+
+const duplicateQuote = async (report) => {
+    try {
+        const response = await quotesStore.duplicateQuote(report.uuid)
+        if (response?.status) {
+            await loadFolderData()
+        } else {
+            showSnackbar(response?.message || t('quotes.errors.generic'), 'error')
+        }
+    } catch (error) {
+        console.error('Error duplicating quote:', error)
+        showSnackbar(t('quotes.errors.generic'), 'error')
+    }
+}
+
 const editReportByType = (report) => {
     if (report.reportType === 'response') {
         openResponseReport(report)
@@ -1906,6 +2005,8 @@ const editReportByType = (report) => {
         editSupervision(report)
     } else if (report.reportType === 'meeting') {
         editMeetingSummary(report)
+    } else if (report.reportType === 'quote') {
+        editQuote(report)
     } else {
         editReport(report)
     }
@@ -2091,6 +2192,8 @@ const loadRouteData = async () => {
         loads.push(reportStore.loadReports())
     } else if (id === MEETING_SUMMARY_FOLDER_ID) {
         loads.push(meetingSummaryStore.loadReports())
+    } else if (id === QUOTES_FOLDER_ID) {
+        loads.push(quotesStore.loadQuotes())
     } else {
         loads.push(
             reportStore.loadReports(),
@@ -2098,6 +2201,7 @@ const loadRouteData = async () => {
             workLogStore.loadWorkLogs(),
             supervisionStore.loadReports(),
             meetingSummaryStore.loadReports(),
+            quotesStore.loadQuotes(),
         )
     }
 
@@ -2122,6 +2226,7 @@ const loadRouteData = async () => {
         ...workLogStore.workLogs,
         ...supervisionStore.reports,
         ...meetingSummaryStore.reports,
+        ...quotesStore.quotes.map(quote => ({ ...quote, reportType: 'quote' })),
     ])
     await loadFolderData(id, loadSequence, canLoadFolderAssetsEarly)
     if (loadSequence === routeLoadSequence) isFolderTransitioning.value = false
@@ -2442,6 +2547,10 @@ onUnmounted(() => {
 
 .folder-heading-icon--meeting {
     background: #eef0ff;
+}
+
+.folder-heading-icon--quote {
+    background: #fff7e0;
 }
 
 .folder-heading-icon--pending {
@@ -2890,7 +2999,8 @@ onUnmounted(() => {
 .regular-tag-badge,
 .worklog-tag-badge,
 .supervision-tag-badge,
-.meeting-tag-badge {
+.meeting-tag-badge,
+.quote-tag-badge {
     display: inline-flex;
     align-items: center;
     gap: 5px;
@@ -2909,7 +3019,8 @@ onUnmounted(() => {
 .regular-tag-badge::before,
 .worklog-tag-badge::before,
 .supervision-tag-badge::before,
-.meeting-tag-badge::before {
+.meeting-tag-badge::before,
+.quote-tag-badge::before {
     content: '';
     width: 8px;
     height: 8px;
@@ -2935,6 +3046,10 @@ onUnmounted(() => {
 
 .meeting-tag-badge::before {
     background: #a855f7;
+}
+
+.quote-tag-badge::before {
+    background: #eab308;
 }
 
 .report-header {

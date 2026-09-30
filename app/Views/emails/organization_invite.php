@@ -87,14 +87,14 @@ $roleLabel = !empty($roleName) ? ($builtInRoles[$roleName] ?? $roleName) : '';
 <body>
     <div class="container">
         <div class="header">
-            <h1>SimpleAI</h1>
+            <h1>inspectoAI</h1>
         </div>
         <div class="content">
             <p>Hello,</p>
             <p>
                 You've been invited to join
                 <strong><?= esc($organizationName) ?></strong>
-                on SimpleAI<?php if ($roleLabel !== ''): ?>
+                on inspectoAI<?php if ($roleLabel !== ''): ?>
                     as <strong><?= esc($roleLabel) ?></strong><?php endif; ?>.
             </p>
             <p>Click the button to finish signing up and create a password:</p>

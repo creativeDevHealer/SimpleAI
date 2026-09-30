@@ -12,6 +12,7 @@ class QuoteModel extends Model
 
     protected $allowedFields = [
         'uuid',
+        'folder_uuid',
         'user_id',
         'organization_id',
         'quote_number',

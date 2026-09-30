@@ -5,7 +5,12 @@ import { createPinia } from "pinia";
 
 import router from "./router";
 
-import { resolveLocaleForRoute, updateDirection } from "./utils/language";
+import {
+  loadLanguage,
+  resolveLocaleForRoute,
+  updateDirection,
+} from "./utils/language";
+import { initAppLanguage } from "./composables/useAppLanguage";
 
 import createMyVuetify from "./plugins/vuetify";
 import i18n from "./plugins/i18n";
@@ -31,24 +36,36 @@ app.use(pinia);
 app.component("BrandButton", BrandButton);
 
 async function initLanguage() {
-  // The app is English/LTR; only the admin back-office is Hebrew/RTL.
-  // The initial locale is resolved from the entry URL so a deep link straight
-  // into /admin renders correctly on first paint, with no flash of the wrong
-  // direction.
+  // The app follows the language chosen in Settings (English by default);
+  // only the admin back-office is always Hebrew/RTL. The initial locale is
+  // resolved from the entry URL and the saved preference together, so a deep
+  // link straight into /admin renders correctly on first paint, with no flash
+  // of the wrong direction.
   await router.isReady();
-  const lang = resolveLocaleForRoute(router.currentRoute.value);
+  let preferred = await loadLanguage();
+  const lang = resolveLocaleForRoute(router.currentRoute.value, preferred);
   i18n.global.locale.value = lang;
   updateDirection(lang);
 
   const vuetify = createMyVuetify(lang);
 
-  // Keep i18n, Vuetify and the document direction in step with the route.
-  router.afterEach((to) => {
-    const next = resolveLocaleForRoute(to);
+  const applyLocale = (next) => {
     if (i18n.global.locale.value === next) return;
     i18n.global.locale.value = next;
     vuetify.locale.current.value = next;
     updateDirection(next);
+  };
+
+  // Keep i18n, Vuetify and the document direction in step with the route.
+  router.afterEach((to) => {
+    applyLocale(resolveLocaleForRoute(to, preferred));
+  });
+
+  // Settings switches the language for the app; admin screens stay Hebrew, so
+  // the new choice is applied only when the user isn't inside /admin.
+  initAppLanguage(preferred, (next) => {
+    preferred = next;
+    applyLocale(resolveLocaleForRoute(router.currentRoute.value, preferred));
   });
 
   app.use(vuetify);

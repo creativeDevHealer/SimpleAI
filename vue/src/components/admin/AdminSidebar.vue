@@ -3,9 +3,10 @@
 
     <!-- Brand -->
     <div class="sb-brand">
-      <div class="sb-logo">SA</div>
+      <!-- Placeholder monogram until the client supplies the inspectoAI logo -->
+      <div class="sb-logo">iA</div>
       <div>
-        <div class="sb-name">SimpleAI</div>
+        <div class="sb-name">inspectoAI</div>
         <div class="sb-sub">לוח ניהול</div>
       </div>
     </div>

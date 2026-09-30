@@ -73,6 +73,10 @@ app/Config/gmail-token.json
 # Apple Sign In signing keys (e.g. vue/src/AuthKey_XXXXXXXXXX.p8).
 # The key is supplied to the app through APPLE_PRIVATE_KEY in .env.
 *.p8
+
+# Atomic-write leftovers from editing tools (file.php.tmp.1234.abcdef).
+# They are stale copies of real source files and must never be committed.
+*.tmp.[0-9]*.*
 .vagrant
 Vagrantfile
 

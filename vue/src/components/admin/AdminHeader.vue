@@ -11,7 +11,7 @@
                 <!-- Logo / Title - Site Link -->
                 <v-chip color="blue" text-color="white" class="logo-chip" @click="$router.push('/')">
                     <v-icon small class="ml-1">mdi-web</v-icon>
-                    <span class="brand">SimpleAI</span>
+                    <span class="brand">inspectoAI</span>
                 </v-chip>
 
                 <!-- PDF Test Link -->

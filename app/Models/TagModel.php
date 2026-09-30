@@ -37,8 +37,8 @@ class TagModel extends Model
 
     protected $validationMessages = [
         'name' => [
-            'required' => 'שם התגית הוא שדה חובה',
-            'max_length' => 'שם התגית לא יכול להיות ארוך מ-255 תווים'
+            'required' => 'Tag name is required',
+            'max_length' => 'Tag name cannot be longer than 255 characters'
         ]
     ];
 

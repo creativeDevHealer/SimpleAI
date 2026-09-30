@@ -59,12 +59,12 @@ class ReportExcelExportService
     {
         $spreadsheet = new Spreadsheet();
         $sheet = $spreadsheet->getActiveSheet();
-        $sheet->setTitle('ייצוא דוחות');
-        $sheet->setRightToLeft(true);
+        $sheet->setTitle('Reports Export');
+        $sheet->setRightToLeft(false);
         $sheet->setShowGridlines(false);
 
         $sheet->mergeCells('A1:' . self::LAST_COLUMN . '1');
-        $sheet->setCellValue('A1', 'ייצוא דוחות בדיקה');
+        $sheet->setCellValue('A1', 'Inspection Reports Export');
         $sheet->getStyle('A1')->applyFromArray([
             'font' => ['bold' => true, 'size' => 18, 'color' => ['rgb' => 'FFFFFF']],
             'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '176B3A']],
@@ -73,7 +73,7 @@ class ReportExcelExportService
         $sheet->getRowDimension(1)->setRowHeight(30);
 
         $sheet->mergeCells('A2:' . self::LAST_COLUMN . '2');
-        $sheet->setCellValue('A2', 'נוצר בתאריך ' . date('d/m/Y H:i'));
+        $sheet->setCellValue('A2', 'Generated on ' . date('d/m/Y H:i'));
         $sheet->getStyle('A2')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
 
         $row = 4;
@@ -190,19 +190,19 @@ class ReportExcelExportService
         $report = $bundle['report'];
         $sectionStart = $row;
         $sheet->mergeCells("A{$row}:" . self::LAST_COLUMN . $row);
-        $sheet->setCellValue("A{$row}", $report['file_name'] ?? $report['title'] ?? 'דוח בדיקה');
+        $sheet->setCellValue("A{$row}", $report['file_name'] ?? $report['title'] ?? 'Inspection Report');
         $sheet->getStyle("A{$row}")->applyFromArray([
             'font' => ['bold' => true, 'size' => 14, 'color' => ['rgb' => 'FFFFFF']],
             'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '238A4B']],
-            'alignment' => ['horizontal' => Alignment::HORIZONTAL_RIGHT],
+            'alignment' => ['horizontal' => Alignment::HORIZONTAL_LEFT],
         ]);
         $row++;
 
         $metadata = [
-            'שם הקובץ' => $report['file_name'] ?? '',
-            'שם הלקוח' => $report['client_name'] ?? '',
-            'כתובת' => $report['address'] ?? '',
-            'תאריך ביקור' => $this->formatDate($report['visit_date'] ?? null),
+            'File Name' => $report['file_name'] ?? '',
+            'Client Name' => $report['client_name'] ?? '',
+            'Address' => $report['address'] ?? '',
+            'Visit Date' => $this->formatDate($report['visit_date'] ?? null),
         ];
         $column = 1;
         foreach ($metadata as $label => $value) {
@@ -216,22 +216,22 @@ class ReportExcelExportService
         $row += 2;
 
         $headers = [
-            'סעיף',
-            'קטגוריה',
-            'ממצא',
-            'ליקוי',
-            'מיקום',
-            'המלצה',
-            'תמונה',
-            'לא להצגה',
-            'לא רלוונטי',
-            'טופל',
-            'לא טופל',
-            'בטיפול',
-            'תקין',
-            'לא תקין',
-            'נדרש לשפר',
-            'לא רלוונטי (בקרה)',
+            'Item',
+            'Category',
+            'Issue',
+            'Defect',
+            'Location',
+            'Recommendation',
+            'Image',
+            'Not Displayed',
+            'Not Relevant',
+            'Handled',
+            'Not Handled',
+            'In Progress',
+            'Valid',
+            'Invalid',
+            'Needs Improvement',
+            'Not Relevant (Control)',
         ];
         $headerRow = $row;
         $sheet->fromArray($headers, null, "A{$row}");
@@ -282,16 +282,16 @@ class ReportExcelExportService
                     $defect['description'] ?? '',
                     $issue['location'] ?? '',
                     $issue['recommendation'] ?? '',
-                    !empty($issue['has_image']) ? 'כן' : 'לא',
-                    $status === 'not-display' ? 'כן' : '',
-                    $status === 'not-relevant' ? 'כן' : '',
-                    $status === 'handled' ? 'כן' : '',
-                    $status === 'not-handled' ? 'כן' : '',
-                    $status === 'in-progress' ? 'כן' : '',
-                    $controlStatus === 'valid' ? 'כן' : '',
-                    $controlStatus === 'invalid' ? 'כן' : '',
-                    $controlStatus === 'needs-improvement' ? 'כן' : '',
-                    $controlStatus === 'not-relevant' ? 'כן' : '',
+                    !empty($issue['has_image']) ? 'Yes' : 'No',
+                    $status === 'not-display' ? 'Yes' : '',
+                    $status === 'not-relevant' ? 'Yes' : '',
+                    $status === 'handled' ? 'Yes' : '',
+                    $status === 'not-handled' ? 'Yes' : '',
+                    $status === 'in-progress' ? 'Yes' : '',
+                    $controlStatus === 'valid' ? 'Yes' : '',
+                    $controlStatus === 'invalid' ? 'Yes' : '',
+                    $controlStatus === 'needs-improvement' ? 'Yes' : '',
+                    $controlStatus === 'not-relevant' ? 'Yes' : '',
                 ];
                 $sheet->fromArray($values, null, "A{$row}");
                 $sheet->getStyle("A{$row}:" . self::LAST_COLUMN . $row)->getBorders()->getAllBorders()
@@ -305,14 +305,14 @@ class ReportExcelExportService
 
         if ($bundle['issues'] === []) {
             $sheet->mergeCells("A{$row}:" . self::LAST_COLUMN . $row);
-            $sheet->setCellValue("A{$row}", 'אין תקלות להצגה');
+            $sheet->setCellValue("A{$row}", 'No issues to display');
             $sheet->getStyle("A{$row}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
             $row++;
         }
 
         $totalIssues = count($bundle['issues']);
-        $totalValues = ['', '', '', '', '', 'סה״כ', $issuesWithImages];
-        $percentageValues = ['', '', '', '', '', 'אחוזים', $totalIssues > 0 ? $issuesWithImages / $totalIssues : 0];
+        $totalValues = ['', '', '', '', '', 'Total', $issuesWithImages];
+        $percentageValues = ['', '', '', '', '', 'Percentage', $totalIssues > 0 ? $issuesWithImages / $totalIssues : 0];
         foreach (['not-display', 'not-relevant', 'handled', 'not-handled', 'in-progress'] as $status) {
             $totalValues[] = $statusCounts[$status];
             $percentageValues[] = $totalIssues > 0 ? $statusCounts[$status] / $totalIssues : 0;
@@ -373,7 +373,7 @@ class ReportExcelExportService
         }
 
         $sheet->mergeCells("A{$row}:" . self::LAST_COLUMN . $row);
-        $sheet->setCellValue("A{$row}", 'סיכום כלל הדוחות');
+        $sheet->setCellValue("A{$row}", 'All Reports Summary');
         $sheet->getStyle("A{$row}")->applyFromArray([
             'font' => ['bold' => true, 'size' => 14, 'color' => ['rgb' => 'FFFFFF']],
             'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '0F766E']],
@@ -382,9 +382,9 @@ class ReportExcelExportService
         $row++;
 
         $summaryHeaders = [
-            '', '', '', '', '', 'מדד', 'תמונה', 'לא להצגה', 'לא רלוונטי',
-            'טופל', 'לא טופל', 'בטיפול', 'תקין', 'לא תקין', 'נדרש לשפר',
-            'לא רלוונטי (בקרה)',
+            '', '', '', '', '', 'Metric', 'Image', 'Not Displayed', 'Not Relevant',
+            'Handled', 'Not Handled', 'In Progress', 'Valid', 'Invalid', 'Needs Improvement',
+            'Not Relevant (Control)',
         ];
         $sheet->fromArray($summaryHeaders, null, "A{$row}");
         $sheet->getStyle("F{$row}:" . self::LAST_COLUMN . $row)->applyFromArray([
@@ -394,8 +394,8 @@ class ReportExcelExportService
         ]);
         $row++;
 
-        $totalValues = ['', '', '', '', '', 'סה״כ', $issuesWithImages];
-        $percentageValues = ['', '', '', '', '', 'אחוזים', $totalIssues > 0 ? $issuesWithImages / $totalIssues : 0];
+        $totalValues = ['', '', '', '', '', 'Total', $issuesWithImages];
+        $percentageValues = ['', '', '', '', '', 'Percentage', $totalIssues > 0 ? $issuesWithImages / $totalIssues : 0];
         foreach (['not-display', 'not-relevant', 'handled', 'not-handled', 'in-progress'] as $status) {
             $totalValues[] = $statusCounts[$status];
             $percentageValues[] = $totalIssues > 0 ? $statusCounts[$status] / $totalIssues : 0;
