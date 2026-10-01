@@ -3,7 +3,7 @@
         <v-card class="complete-profile-card" elevation="0">
 
             <div class="logo-section">
-                <img src="@/assets/logo_white.png" alt="Logo" class="login-logo" />
+                <img src="@/assets/logo.png" alt="inspectoAI" class="login-logo" />
             </div>
 
             <div class="header-section">
@@ -107,19 +107,15 @@ async function savePhone() {
     box-shadow: 0 20px 60px rgba(0, 0, 0, 0.15);
 }
 
+/* The logo stands on the white card on its own — no tinted badge behind it. */
 .logo-section {
-    box-shadow: 0px 1px 20px 5px #47474729;
-    background: linear-gradient(181deg, #c0ef00 0%, #6abd18 100%);
     width: fit-content;
-    padding: 14px 30px 18px;
     margin: auto;
     margin-bottom: 30px;
-    border-radius: 110px;
-    border: 2px solid #ffffffe3;
 }
 
 .login-logo {
-    width: 90px;
+    width: 150px;
     height: auto;
 }
 

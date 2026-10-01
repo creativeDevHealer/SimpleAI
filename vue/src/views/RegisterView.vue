@@ -4,7 +4,7 @@
 
             <!-- לוגו -->
             <div class="logo-section">
-                <img src="@/assets/logo_white.png" alt="Logo" class="login-logo" />
+                <img src="@/assets/logo.png" alt="inspectoAI" class="login-logo" />
             </div>
 
 
@@ -479,21 +479,15 @@ function backToForm() {
 
 
 /* לוגו */
+/* The logo stands on the white card on its own — no tinted badge behind it. */
 .logo-section {
-    box-shadow: 0px 1px 20px 5px #47474729;
-    background: linear-gradient(181deg, #c0ef00 0%, #6abd18 100%);
     width: fit-content;
-    padding: 14px 30px;
-    padding-top: 12px;
-    padding-bottom: 18px;
     margin: auto;
     margin-bottom: 30px;
-    border-radius: 110px;
-    border: 2px solid #ffffffe3;
 }
 
 .login-logo {
-    width: 90px;
+    width: 150px;
     height: auto;
 }
 
