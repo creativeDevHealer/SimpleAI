@@ -152,8 +152,12 @@ class ReportPdfRenderingService
         }
 
         // משיכת פרטי בודק אם נבחר
+        // `reports` has no inspector_id column — the report carries inspector_name —
+        // so reading the key directly threw as soon as a report had the inspector
+        // details switched on, and the PDF failed with a 500. ReportCloneService
+        // guards the same key the same way.
         $inspectorDetails = null;
-        if ($report['show_inspector_details'] && $report['inspector_id']) {
+        if (!empty($report['show_inspector_details']) && !empty($report['inspector_id'])) {
             $inspectorModel = new InspectorModel();
             $inspectorDetails = $inspectorModel->find($report['inspector_id']);
         }
