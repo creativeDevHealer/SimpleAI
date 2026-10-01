@@ -1021,8 +1021,13 @@ class IssueController extends BaseApiController
             return $this->respondError('The AI settings are missing', 500);
         }
 
+        // The generated text goes straight into a report, so it has to come back
+        // in the language that report is written in.
+        $locale = strtolower(substr((string) ($data['locale'] ?? $this->request->getHeaderLine('Accept-Language')), 0, 2));
+        $locale = $locale === 'he' ? 'he' : 'en';
+
         try {
-            $result = $this->gptService->generateIssueFields($description, $aiPrompt, $apiKey);
+            $result = $this->gptService->generateIssueFields($description, $aiPrompt, $apiKey, $locale);
 
             if (empty($result['defect']) && empty($result['recommendation']) && empty($result['location'])) {
                 return $this->respondError('Invalid AI response', 500);

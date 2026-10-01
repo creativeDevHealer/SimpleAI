@@ -37,18 +37,28 @@ class GptService
      * @param string $apiKey
      * @return array
      */
-    public function generateIssueFields(string $problemDescription, string $aiPrompt, string $apiKey): array
+    /**
+     * @param string $locale The app language the text is written for: the
+     *                       generated defect lands in a report, so it has to be
+     *                       in the same language as the rest of that report.
+     */
+    public function generateIssueFields(string $problemDescription, string $aiPrompt, string $apiKey, string $locale = 'en'): array
     {
         $client = Services::curlrequest();
 
+        $inHebrew = $locale === 'he';
+        $language = $inHebrew ? 'Hebrew' : 'English';
+
         $systemPrompt = trim($aiPrompt);
         if ($systemPrompt === '') {
-            $systemPrompt = 'You are an assistant that generates inspection issue text in Hebrew.';
+            $systemPrompt = "You are an assistant that generates inspection issue text in {$language}.";
         }
 
-        $systemPrompt .= "\n\nInstructions:\n- Respond in Hebrew.\n- Return JSON only with keys: defect, recommendation, location, custom_standard.\n- Keep each value concise and relevant.\n- For custom_standard: provide a real, recognized market standard relevant to the issue. Do NOT invent a new/custom standard.\n- custom_standard must include the full standard citation text exactly as required in the admin prompt (including the line/quote format).\n- If no real standard is applicable or you are unsure, return an empty string for custom_standard.\n- No markdown, no extra text.";
+        $systemPrompt .= "\n\nInstructions:\n- Respond in {$language}.\n- Return JSON only with keys: defect, recommendation, location, custom_standard.\n- Keep each value concise and relevant.\n- For custom_standard: provide a real, recognized market standard relevant to the issue. Do NOT invent a new/custom standard.\n- custom_standard must include the full standard citation text exactly as required in the admin prompt (including the line/quote format).\n- If no real standard is applicable or you are unsure, return an empty string for custom_standard.\n- No markdown, no extra text.";
 
-        $userPrompt = "תיאור הבעיה: {$problemDescription}\n\nהחזר JSON בלבד במבנה: {\"defect\":\"...\",\"recommendation\":\"...\",\"location\":\"...\",\"custom_standard\":\"...\"}\n\nהערה: בשדה custom_standard יש להחזיר תקן אמיתי בלבד (שם/מספר תקן רשמי). אם אין תקן מתאים או לא בטוח, להחזיר מחרוזת ריקה.";
+        $userPrompt = $inHebrew
+            ? "תיאור הבעיה: {$problemDescription}\n\nהחזר JSON בלבד במבנה: {\"defect\":\"...\",\"recommendation\":\"...\",\"location\":\"...\",\"custom_standard\":\"...\"}\n\nהערה: בשדה custom_standard יש להחזיר תקן אמיתי בלבד (שם/מספר תקן רשמי). אם אין תקן מתאים או לא בטוח, להחזיר מחרוזת ריקה."
+            : "Problem description: {$problemDescription}\n\nReturn JSON only, in this shape: {\"defect\":\"...\",\"recommendation\":\"...\",\"location\":\"...\",\"custom_standard\":\"...\"}\n\nNote: custom_standard must be a real standard only (official standard name or number). If no standard applies, or you are unsure, return an empty string.";
 
         $payload = [
             'model' => self::DEFAULT_MODEL,
