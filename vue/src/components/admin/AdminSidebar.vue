@@ -3,8 +3,7 @@
 
     <!-- Brand -->
     <div class="sb-brand">
-      <!-- Placeholder monogram until the client supplies the inspectoAI logo -->
-      <div class="sb-logo">iA</div>
+      <div class="sb-logo"><img src="@/assets/logo_mark.png" alt="inspectoAI" /></div>
       <div>
         <div class="sb-name">inspectoAI</div>
         <div class="sb-sub">לוח ניהול</div>
@@ -114,11 +113,11 @@ const navGroups = [
 }
 .sb-logo {
   width: 36px; height: 36px; border-radius: 10px; flex-shrink: 0;
-  background: linear-gradient(135deg,#6366f1,#8b5cf6);
+  background: #fff;
   display: flex; align-items: center; justify-content: center;
-  font-size: 12px; font-weight: 900; color: #fff; letter-spacing: -.5px;
-  box-shadow: 0 4px 14px rgba(99,102,241,.45);
+  box-shadow: 0 4px 14px rgba(15,23,42,.35);
 }
+.sb-logo img { width: 26px; height: 26px; object-fit: contain; }
 .sb-name { font-size: 14px; font-weight: 700; color: #f1f5f9; line-height: 1; }
 .sb-sub  { font-size: 10px; color: #475569; margin-top: 2px; }
 
