@@ -19,6 +19,19 @@ class PlansController extends BaseApiController
     }
 
     /**
+     * A per-project cap left blank means "no cap", which has to stay NULL
+     * rather than collapse to 0 ("nothing is allowed").
+     */
+    private function nullableInt($value): ?int
+    {
+        if ($value === null || $value === '' || $value === false) {
+            return null;
+        }
+
+        return max(0, (int) $value);
+    }
+
+    /**
      * בדיקת הרשאות אדמין
      */
     private function checkAdminAccess()
@@ -88,10 +101,29 @@ class PlansController extends BaseApiController
                 'price_monthly'      => (float)($data['price_monthly'] ?? 0),
                 'price_yearly'       => (float)($data['price_yearly'] ?? 0),
                 'features'           => is_array($data['features'] ?? null)
-                    ? json_encode($data['features'])
+                    ? json_encode($data['features'], JSON_UNESCAPED_UNICODE)
                     : ($data['features'] ?? null),
                 'is_active'          => isset($data['is_active']) ? ($data['is_active'] ? 1 : 0) : 1,
                 'sort_order'         => (int)($data['sort_order'] ?? 0),
+
+                // AI pricing model
+                'currency'                   => strtoupper(substr((string)($data['currency'] ?? 'USD'), 0, 3)),
+                'included_users'             => max(0, (int)($data['included_users'] ?? 1)),
+                'user_overage_price_monthly' => (float)($data['user_overage_price_monthly'] ?? 0),
+                'ai_projects_included'       => (int)($data['ai_projects_included'] ?? 0),
+                'ai_projects_shared'         => (int)(bool)($data['ai_projects_shared'] ?? 0),
+                'ai_quota_cumulative'        => (int)(bool)($data['ai_quota_cumulative'] ?? 0),
+                'ai_overage_price'           => (float)($data['ai_overage_price'] ?? 0),
+                'ai_max_area_sqm'            => $this->nullableInt($data['ai_max_area_sqm'] ?? null),
+                'ai_max_plan_pages'          => $this->nullableInt($data['ai_max_plan_pages'] ?? null),
+                'ai_processing_passes'       => max(1, (int)($data['ai_processing_passes'] ?? 1)),
+                'trial_days'                 => max(0, (int)($data['trial_days'] ?? 0)),
+                'trial_grace_days'           => max(0, (int)($data['trial_grace_days'] ?? 0)),
+                'is_trial'                   => (int)(bool)($data['is_trial'] ?? 0),
+                'is_listed'                  => isset($data['is_listed']) ? ($data['is_listed'] ? 1 : 0) : 1,
+                'capabilities'               => is_array($data['capabilities'] ?? null)
+                    ? json_encode($data['capabilities'], JSON_UNESCAPED_UNICODE)
+                    : ($data['capabilities'] ?? null),
             ];
 
             $this->planModel->insert($insertData);
@@ -122,12 +154,29 @@ class PlansController extends BaseApiController
         try {
             $data = $this->request->getJSON(true) ?? $this->request->getPost();
 
-            $allowed = ['name', 'name_en', 'slug', 'monthly_pdf_limit', 'max_employees', 'has_organization', 'price_monthly', 'price_yearly', 'is_active', 'sort_order', 'features'];
+            $allowed = [
+                'name', 'name_en', 'slug', 'monthly_pdf_limit', 'max_employees', 'has_organization',
+                'price_monthly', 'price_yearly', 'is_active', 'sort_order', 'features',
+                // AI pricing model — this is how an administrator changes a
+                // price, a quota, an overage rate, a cap or the trial length.
+                'currency', 'included_users', 'user_overage_price_monthly',
+                'ai_projects_included', 'ai_projects_shared', 'ai_quota_cumulative', 'ai_overage_price',
+                'ai_max_area_sqm', 'ai_max_plan_pages', 'ai_processing_passes',
+                'trial_days', 'trial_grace_days', 'is_trial', 'is_listed', 'capabilities',
+            ];
+            $jsonFields     = ['features', 'capabilities'];
+            $nullableFields = ['ai_max_area_sqm', 'ai_max_plan_pages'];
+
             $updateData = [];
             foreach ($allowed as $field) {
                 if (array_key_exists($field, $data)) {
-                    if ($field === 'features' && is_array($data[$field])) {
-                        $updateData[$field] = json_encode($data[$field]);
+                    if (in_array($field, $jsonFields, true) && is_array($data[$field])) {
+                        $updateData[$field] = json_encode($data[$field], JSON_UNESCAPED_UNICODE);
+                    } elseif (in_array($field, $nullableFields, true)) {
+                        // An empty cap means "no cap", not zero.
+                        $updateData[$field] = $this->nullableInt($data[$field]);
+                    } elseif ($field === 'currency') {
+                        $updateData[$field] = strtoupper(substr((string) $data[$field], 0, 3));
                     } else {
                         $updateData[$field] = $data[$field];
                     }

@@ -176,9 +176,11 @@ const SHOTS = {
 }
 const shots = computed(() => SHOTS[spaceMode.value].map(([key, required]) => ({ key, required })))
 
-const scanImages = computed(() => store.attachments.filter((a) => a.kind === 'photo' || a.kind === 'video_frame'))
-const videoFrames = computed(() => store.attachments.filter((a) => a.kind === 'video_frame'))
-const photosFor = (key) => store.attachments.filter((a) => a.kind === 'photo' && a.meta?.step === key)
+// `attachmentFiles`, not `attachments`: the photos are served by an
+// authenticated endpoint, and that getter is the one whose URLs carry the token.
+const scanImages = computed(() => store.attachmentFiles.filter((a) => a.kind === 'photo' || a.kind === 'video_frame'))
+const videoFrames = computed(() => store.attachmentFiles.filter((a) => a.kind === 'video_frame'))
+const photosFor = (key) => store.attachmentFiles.filter((a) => a.kind === 'photo' && a.meta?.step === key)
 const doneShot = (key) => photosFor(key).length > 0 || videoFrames.value.length >= 4
 
 const currentShot = computed(() => shots.value.find((s) => s.required && !doneShot(s.key)) || shots.value.find((s) => !doneShot(s.key)) || null)

@@ -45,10 +45,25 @@
                 <!-- Prices column -->
                 <template #item.price_monthly="{ item }">
                     <div class="d-flex flex-column" style="gap: 2px;">
-                        <span class="text-caption"><strong>{{ formatPrice(item.price_monthly) }} ₪</strong> /חודש</span>
-                        <span class="text-caption text-medium-emphasis">{{ formatPrice(item.price_yearly) }} ₪
+                        <span class="text-caption"><strong>{{ formatPrice(item.price_monthly) }} {{
+                            currencySymbol(item.currency) }}</strong> /חודש</span>
+                        <span class="text-caption text-medium-emphasis">{{ formatPrice(item.price_yearly) }} {{
+                            currencySymbol(item.currency) }}
                             /שנה</span>
                     </div>
+                </template>
+
+                <!-- AI projects column -->
+                <template #item.ai_projects_included="{ item }">
+                    <v-chip size="x-small" variant="tonal"
+                        :color="Number(item.ai_projects_included) === 0 ? 'blue-grey' : 'deep-purple'">
+                        {{ aiQuotaLabel(item) }}
+                    </v-chip>
+                </template>
+
+                <!-- Creator users column -->
+                <template #item.included_users="{ item }">
+                    <v-chip size="x-small" color="indigo" variant="tonal">{{ item.included_users ?? 1 }}</v-chip>
                 </template>
 
                 <!-- PDF limit column -->
@@ -81,10 +96,14 @@
 
                 <!-- Status column -->
                 <template #item.is_active="{ item }">
-                    <v-chip v-if="item.deleted_at" size="x-small" color="grey">מחוק</v-chip>
-                    <v-chip v-else :color="item.is_active ? 'success' : 'grey'" size="x-small">
-                        {{ item.is_active ? 'פעיל' : 'לא פעיל' }}
-                    </v-chip>
+                    <div class="d-flex flex-column align-center" style="gap: 3px;">
+                        <v-chip v-if="item.deleted_at" size="x-small" color="grey">מחוק</v-chip>
+                        <v-chip v-else :color="item.is_active ? 'success' : 'grey'" size="x-small">
+                            {{ item.is_active ? 'פעיל' : 'לא פעיל' }}
+                        </v-chip>
+                        <span v-if="!item.deleted_at && !Number(item.is_listed ?? 1)"
+                            class="text-caption text-medium-emphasis">לא בדף המחירים</span>
+                    </div>
                 </template>
 
                 <!-- Actions column -->
@@ -114,6 +133,11 @@
                             @click="formTab = 'details'">
                             <v-icon size="18">mdi-tune-variant</v-icon>
                             פרטי התוכנית
+                        </button>
+                        <button type="button" class="editor-tab" :class="{ active: formTab === 'ai' }"
+                            @click="formTab = 'ai'">
+                            <v-icon size="18">mdi-robot-outline</v-icon>
+                            AI ומכסות
                         </button>
                         <button type="button" class="editor-tab" :class="{ active: formTab === 'features' }"
                             @click="formTab = 'features'">
@@ -159,10 +183,19 @@
 
                             <!-- Row 3: prices -->
                             <div class="two-col">
-                                <v-text-field v-model.number="form.price_monthly" label="מחיר חודשי (₪)" type="number"
-                                    min="0" variant="outlined" density="compact" hide-details prefix="₪" />
-                                <v-text-field v-model.number="form.price_yearly" label="מחיר שנתי (₪)" type="number"
-                                    min="0" variant="outlined" density="compact" hide-details prefix="₪" />
+                                <v-text-field v-model.number="form.price_monthly" label="מחיר חודשי" type="number"
+                                    min="0" variant="outlined" density="compact" hide-details
+                                    :prefix="currencySymbol(form.currency)" />
+                                <v-text-field v-model.number="form.price_yearly" label="מחיר שנתי (מראש)" type="number"
+                                    min="0" variant="outlined" density="compact" hide-details
+                                    :prefix="currencySymbol(form.currency)" />
+                            </div>
+
+                            <!-- Row 3b: currency -->
+                            <div class="two-col">
+                                <v-select v-model="form.currency" :items="currencyOptions" item-title="label"
+                                    item-value="code" label="מטבע" variant="outlined" density="compact" hide-details />
+                                <div></div>
                             </div>
 
                             <!-- Row 4: limits -->
@@ -193,6 +226,100 @@
                                     <v-switch v-model="form.has_organization" label="ניהול ארגון" color="teal"
                                         hide-details inset />
                                 </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- AI & quotas pane -->
+                    <div v-show="formTab === 'ai'" class="details-pane">
+
+                        <div class="form-section">
+                            <div class="section-heading">
+                                <v-icon size="19">mdi-robot-outline</v-icon>
+                                <div><strong>מכסת פרויקטי AI</strong><span>עיבוד סריקה או תוכנית PDF</span></div>
+                            </div>
+
+                            <div class="two-col">
+                                <v-text-field v-model.number="form.ai_projects_included" label="פרויקטי AI לחודש"
+                                    type="number" min="-1" variant="outlined" density="compact" hide-details />
+                                <v-text-field v-model.number="form.ai_overage_price"
+                                    label="עלות פרויקט AI נוסף (חריגה)" type="number" min="0" variant="outlined"
+                                    density="compact" hide-details :prefix="currencySymbol(form.currency)" />
+                            </div>
+                            <div class="field-hints">
+                                <span>0 = לא כלול, ‎-1 = ללא הגבלה</span>
+                                <span>חריגה אינה דורשת רישיון ואינה חוסמת</span>
+                            </div>
+
+                            <div class="toggle-options mt-4">
+                                <v-switch v-model="form.ai_projects_shared" label="מכסה משותפת לכל הצוות" color="indigo"
+                                    hide-details inset />
+                                <v-switch v-model="form.ai_quota_cumulative" label="מכסה מצטברת" color="deep-purple"
+                                    hide-details inset />
+                            </div>
+                            <div class="field-hints">
+                                <span>ברירת המחדל: לא מצטברת — מכסה שלא נוצלה אובדת בסוף החודש</span>
+                            </div>
+                        </div>
+
+                        <div class="form-section">
+                            <div class="section-heading">
+                                <v-icon size="19">mdi-ruler-square</v-icon>
+                                <div><strong>מגבלות פרויקט בודד</strong><span>ריק = בלי מגבלה</span></div>
+                            </div>
+
+                            <div class="two-col">
+                                <v-text-field v-model="form.ai_max_area_sqm" label="שטח מקסימלי (מ&quot;ר)" type="number"
+                                    min="0" variant="outlined" density="compact" hide-details />
+                                <v-text-field v-model="form.ai_max_plan_pages" label="עמודי PDF מקסימליים"
+                                    type="number" min="0" variant="outlined" density="compact" hide-details />
+                            </div>
+                            <div class="two-col">
+                                <v-text-field v-model.number="form.ai_processing_passes" label="מעברי עיבוד כלולים"
+                                    type="number" min="1" variant="outlined" density="compact" hide-details />
+                                <div></div>
+                            </div>
+                            <div class="field-hints">
+                                <span>מעבר נוסף מעל המספר הזה מחויב כפרויקט חדש</span>
+                            </div>
+                        </div>
+
+                        <div class="form-section">
+                            <div class="section-heading">
+                                <v-icon size="19">mdi-account-multiple-outline</v-icon>
+                                <div><strong>משתמשים יוצרים</strong><span>כולל בעל הארגון</span></div>
+                            </div>
+
+                            <div class="two-col">
+                                <v-text-field v-model.number="form.included_users" label="משתמשים יוצרים כלולים"
+                                    type="number" min="1" variant="outlined" density="compact" hide-details />
+                                <v-text-field v-model.number="form.user_overage_price_monthly"
+                                    label="עלות חודשית למשתמש נוסף" type="number" min="0" variant="outlined"
+                                    density="compact" hide-details :prefix="currencySymbol(form.currency)" />
+                            </div>
+                            <div class="field-hints">
+                                <span>שדה "מקסימום עובדים" בלשונית פרטי התוכנית סופר מושבים מלבד הבעלים</span>
+                            </div>
+                        </div>
+
+                        <div class="form-section form-section-last">
+                            <div class="section-heading">
+                                <v-icon size="19">mdi-timer-sand</v-icon>
+                                <div><strong>תקופת ניסיון</strong><span>0 בתוכנית בתשלום</span></div>
+                            </div>
+
+                            <div class="two-col">
+                                <v-text-field v-model.number="form.trial_days" label="ימי ניסיון" type="number" min="0"
+                                    variant="outlined" density="compact" hide-details />
+                                <v-text-field v-model.number="form.trial_grace_days" label="ימי צפייה וייצוא אחרי הניסיון"
+                                    type="number" min="0" variant="outlined" density="compact" hide-details />
+                            </div>
+
+                            <div class="toggle-options mt-4">
+                                <v-switch v-model="form.is_trial" label="זו תוכנית הניסיון" color="orange" hide-details
+                                    inset />
+                                <v-switch v-model="form.is_listed" label="מוצגת בדף המחירים" color="success"
+                                    hide-details inset />
                             </div>
                         </div>
                     </div>
@@ -306,6 +433,8 @@ const headers = [
     { title: 'תוכנית', value: 'name' },
     { title: 'Slug', value: 'slug' },
     { title: 'מחיר', value: 'price_monthly' },
+    { title: 'פרויקטי AI', value: 'ai_projects_included', align: 'center' },
+    { title: 'משתמשים', value: 'included_users', align: 'center' },
     { title: 'PDF חודשי', value: 'monthly_pdf_limit', align: 'center' },
     { title: 'עובדים', value: 'max_employees', align: 'center' },
     { title: 'ארגון', value: 'has_organization', align: 'center' },
@@ -313,6 +442,12 @@ const headers = [
     { title: 'סדר', value: 'sort_order', align: 'center' },
     { title: 'סטטוס', value: 'is_active', align: 'center' },
     { title: 'פעולות', value: 'actions', sortable: false, align: 'center' },
+]
+
+const currencyOptions = [
+    { code: 'USD', label: 'USD — דולר ($)' },
+    { code: 'ILS', label: 'ILS — שקל (₪)' },
+    { code: 'EUR', label: 'EUR — אירו (€)' },
 ]
 
 // ─── Form state ─────────────────────────────────────────────────────────────
@@ -344,6 +479,19 @@ const parseFeatures = (features) => {
     try { return JSON.parse(features) } catch { return [] }
 }
 
+const currencySymbol = (code) => {
+    const symbols = { USD: '$', ILS: '₪', EUR: '€' }
+    return symbols[code] || code || '₪'
+}
+
+// 0 = none included, -1 = unlimited, anything else = that many per month.
+const aiQuotaLabel = (plan) => {
+    const n = Number(plan.ai_projects_included ?? 0)
+    if (n < 0) return 'ללא הגבלה'
+    if (n === 0) return 'לא כלול'
+    return plan.ai_projects_shared ? `${n} משותף` : String(n)
+}
+
 // ─── Data fetching ──────────────────────────────────────────────────────────
 
 const fetchPlans = async () => {
@@ -370,6 +518,7 @@ const openCreate = () => {
         name: '',
         name_en: '',
         slug: '',
+        currency: 'USD',
         price_monthly: 0,
         price_yearly: 0,
         monthly_pdf_limit: 0,
@@ -377,6 +526,20 @@ const openCreate = () => {
         has_organization: false,
         sort_order: 0,
         is_active: true,
+        // AI pricing model
+        included_users: 1,
+        user_overage_price_monthly: 0,
+        ai_projects_included: 0,
+        ai_projects_shared: false,
+        ai_quota_cumulative: false,
+        ai_overage_price: 0,
+        ai_max_area_sqm: '',
+        ai_max_plan_pages: '',
+        ai_processing_passes: 1,
+        trial_days: 0,
+        trial_grace_days: 0,
+        is_trial: false,
+        is_listed: true,
     }
     formFeatures.value = []
     formTab.value = 'details'
@@ -393,13 +556,29 @@ const openEdit = (plan) => {
         name: plan.name,
         name_en: plan.name_en || '',
         slug: plan.slug,
-        price_monthly: plan.price_monthly ?? 0,
-        price_yearly: plan.price_yearly ?? 0,
+        currency: plan.currency || 'ILS',
+        price_monthly: Number(plan.price_monthly ?? 0),
+        price_yearly: Number(plan.price_yearly ?? 0),
         monthly_pdf_limit: plan.monthly_pdf_limit ?? 0,
         max_employees: plan.max_employees ?? 0,
         has_organization: !!Number(plan.has_organization),
         sort_order: plan.sort_order ?? 0,
         is_active: !!Number(plan.is_active),
+        // AI pricing model. A blank cap stays blank, which the API stores as
+        // NULL = "no cap"; 0 would mean "nothing allowed".
+        included_users: Number(plan.included_users ?? 1),
+        user_overage_price_monthly: Number(plan.user_overage_price_monthly ?? 0),
+        ai_projects_included: Number(plan.ai_projects_included ?? 0),
+        ai_projects_shared: !!Number(plan.ai_projects_shared),
+        ai_quota_cumulative: !!Number(plan.ai_quota_cumulative),
+        ai_overage_price: Number(plan.ai_overage_price ?? 0),
+        ai_max_area_sqm: plan.ai_max_area_sqm ?? '',
+        ai_max_plan_pages: plan.ai_max_plan_pages ?? '',
+        ai_processing_passes: Number(plan.ai_processing_passes ?? 1),
+        trial_days: Number(plan.trial_days ?? 0),
+        trial_grace_days: Number(plan.trial_grace_days ?? 0),
+        is_trial: !!Number(plan.is_trial),
+        is_listed: plan.is_listed === undefined ? true : !!Number(plan.is_listed),
     }
     formFeatures.value = parseFeatures(plan.features).map(normalizeFeature)
     formTab.value = 'details'
@@ -530,7 +709,7 @@ const deletePlan = async () => {
 
 .editor-tabs {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(3, 1fr);
     gap: 4px;
     background: #f1f3f5;
     border-radius: 8px;
@@ -742,6 +921,14 @@ const deletePlan = async () => {
 @media (max-width: 600px) {
     .plan-editor {
         min-height: 0;
+    }
+
+    .editor-tabs {
+        grid-template-columns: 1fr;
+    }
+
+    .editor-tab {
+        min-height: 38px;
     }
 
     .two-col,

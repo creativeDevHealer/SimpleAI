@@ -119,8 +119,10 @@ const selected = reactive(new Set())
 const viewerOpen = ref(false)
 const viewerUuid = ref(null)
 
-const plan = computed(() => [...store.attachments].reverse().find((a) => a.kind === 'plan_pdf') || null)
-const pages = computed(() => store.attachments.filter((a) =>
+// `attachmentFiles`, not `attachments`: a plan page is served by an
+// authenticated endpoint, and that getter is the one whose URLs carry the token.
+const plan = computed(() => [...store.attachmentFiles].reverse().find((a) => a.kind === 'plan_pdf') || null)
+const pages = computed(() => store.attachmentFiles.filter((a) =>
     (a.kind === 'plan_page' && (!plan.value || a.meta?.source === plan.value.uuid)) || (a.kind === 'photo' && a.meta?.step === 'plan')))
 
 /**
@@ -130,7 +132,7 @@ const pages = computed(() => store.attachments.filter((a) =>
  */
 const crops = computed(() => {
     const map = new Map()
-    for (const a of store.attachments) {
+    for (const a of store.attachmentFiles) {
         if (a.kind !== 'photo' || a.meta?.step !== CROP_STEP) continue
         const parts = /^([0-9a-fA-F-]{36}):([\d.]+),([\d.]+),([\d.]+),([\d.]+)$/.exec(String(a.meta?.label || ''))
         if (parts) map.set(parts[1], { attachment: a, rect: { x: +parts[2], y: +parts[3], w: +parts[4], h: +parts[5] } })
@@ -163,11 +165,18 @@ function selectFirst() {
 // ── Cropping ────────────────────────────────────────────────────────────────
 
 /**
- * Load an image in a way a canvas may read back. Anonymous CORS comes first so
- * the pixels stay readable when the app and the files are on different origins
- * (the native app, a dev server); a server without the header would refuse that
- * request, so fall back to a plain load — the page still displays, and the crop
- * reports itself as unavailable instead of failing silently.
+ * Load an image in a way a canvas may read back.
+ *
+ * A page is fetched from the API now rather than from the web root, and the API
+ * answers every request with the CORS headers for this origin (the native build
+ * runs on `https://localhost`, the web app on the site's own origin). Anonymous
+ * CORS therefore comes first, and the canvas is not tainted even when the app
+ * and the API are on different origins — which is also why the authenticated
+ * page URL carries its token in the query string and not in a header.
+ *
+ * A deployment that answers without the header would refuse that request, so
+ * fall back to a plain load: the page still displays, and the crop reports
+ * itself as unavailable instead of failing silently.
  */
 function loadImage(url) {
     return new Promise((resolve, reject) => {

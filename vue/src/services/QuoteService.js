@@ -28,12 +28,22 @@ export async function quotePdfUrl(uuid, mode = "quote") {
   return `${getApiBaseUrl()}/api/quotes/${encodeURIComponent(uuid)}/pdf${search ? `?${search}` : ""}`;
 }
 
+/**
+ * Puts a token on a file URL the server handed back.
+ *
+ * Synchronous, so it can be used from a computed property that feeds an
+ * `<img src>`: the token is read once (see the quote store's `viewToken`) and
+ * handed in here rather than looked up per URL.
+ */
+export function appendAuthToken(url, token) {
+  if (!url || !token || url.includes("token=")) return url;
+  return `${url}${url.includes("?") ? "&" : "?"}token=${encodeURIComponent(token)}`;
+}
+
 /** Adds the caller's token to a file URL the server handed back. */
 export async function withAuthToken(url) {
   if (!url) return url;
-  const token = await getToken();
-  if (!token || url.includes("token=")) return url;
-  return `${url}${url.includes("?") ? "&" : "?"}token=${encodeURIComponent(token)}`;
+  return appendAuthToken(url, await getToken());
 }
 
 const get = (url, params = {}) => fetchApi(url, { method: "GET", params });

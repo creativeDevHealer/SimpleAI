@@ -5,11 +5,11 @@ namespace App\Filters;
 use CodeIgniter\HTTP\RequestInterface;
 
 /**
- * Documents the app opens in a browser tab.
+ * Files the browser itself fetches.
  *
- * A new tab (or the in-app browser on a device) cannot carry the Authorization
- * header, so these few read-only endpoints accept the token in the query string
- * instead. Every other API route keeps requiring the header.
+ * A new tab, an in-app browser on a device or an `<img>` tag cannot carry the
+ * Authorization header, so these few read-only endpoints accept the token in the
+ * query string instead. Every other API route keeps requiring the header.
  */
 trait BrowserViewToken
 {
@@ -19,6 +19,8 @@ trait BrowserViewToken
         '#(?:^|/)api/folder-files/[0-9a-f-]{36}$#i',
         // The stored PDF of a price quote.
         '#(?:^|/)api/quotes/[0-9a-f-]{36}/pdf$#i',
+        // A photo, video frame or plan page collected for a price quote.
+        '#(?:^|/)api/quotes/[0-9a-f-]{36}/attachments/[0-9a-f-]{36}$#i',
     ];
 
     private function browserViewToken(RequestInterface $request, string $path): ?string

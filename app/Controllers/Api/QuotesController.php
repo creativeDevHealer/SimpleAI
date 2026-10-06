@@ -8,6 +8,7 @@ use App\Models\QuoteItemModel;
 use App\Models\QuoteModel;
 use App\Services\AiTakeoffService;
 use App\Services\CustomerInvoiceService;
+use App\Services\QuoteAttachmentService;
 use App\Services\QuoteDocumentService;
 use App\Services\QuoteDrawingSnapshotService;
 use App\Services\QuoteExcelExportService;
@@ -37,6 +38,7 @@ class QuotesController extends BaseApiController
     protected QuoteDocumentService $documents;
     protected QuoteFolderService $folders;
     protected QuoteDrawingSnapshotService $snapshots;
+    protected QuoteAttachmentService $attachmentFiles;
 
     public function initController($request, $response, $logger)
     {
@@ -50,6 +52,7 @@ class QuotesController extends BaseApiController
         $this->documents       = new QuoteDocumentService();
         $this->folders         = new QuoteFolderService();
         $this->snapshots       = new QuoteDrawingSnapshotService();
+        $this->attachmentFiles = new QuoteAttachmentService($this->attachmentModel);
     }
 
     // =========================================================================
@@ -153,9 +156,11 @@ class QuotesController extends BaseApiController
 
         $this->quoteModel->delete((int) $quote['id']);
         // The generated PDF must not stay behind in the folder it was filed in,
-        // and neither must the picture of the drawing it was built from.
+        // and neither must the picture of the drawing it was built from or the
+        // property photos and plan pages the take-off was made from.
         $this->folders->purge($quote);
         $this->snapshots->purge($quote);
+        $this->attachmentFiles->purge($quote);
         return $this->respondSuccess(null, 'Quote deleted');
     }
 
@@ -667,13 +672,16 @@ class QuotesController extends BaseApiController
             }
         }
 
-        $dir = $this->attachmentDir($quote);
-        if (!is_dir(FCPATH . $dir)) {
-            mkdir(FCPATH . $dir, 0755, true);
-        }
+        // Never the web root: these are the customer's property photos and their
+        // architect's plans, served by viewAttachment() to the quote's owner only.
         $ext  = $kind === 'plan_pdf' ? 'pdf' : ($file->guessExtension() ?: 'jpg');
         $name = bin2hex(random_bytes(8)) . '.' . $ext;
-        $file->move(FCPATH . $dir, $name);
+        try {
+            $file->move($this->attachmentFiles->requiredDirectory($this->attachmentFiles->relativeDirectory($quote)), $name);
+        } catch (Throwable $e) {
+            log_message('error', 'Quote attachment upload failed: ' . $e->getMessage());
+            return $this->respondError('The file could not be stored', 500);
+        }
 
         $meta = json_decode((string) $this->request->getPost('meta'), true);
         $meta = is_array($meta) ? array_filter([
@@ -686,12 +694,61 @@ class QuotesController extends BaseApiController
             'uuid'       => Uuid::uuid4()->toString(),
             'quote_id'   => (int) $quote['id'],
             'kind'       => $kind,
-            'path'       => '/' . $dir . '/' . $name,
+            'path'       => $this->attachmentFiles->relativePath($quote, $name),
             'meta'       => $meta ? json_encode($meta) : null,
             'sort_order' => count($this->attachmentModel->forQuote((int) $quote['id'])),
         ], true);
 
-        return $this->respondSuccess($this->quotes->presentAttachment($this->attachmentModel->find($id)), 'Uploaded', 201);
+        return $this->respondSuccess(
+            $this->quotes->presentAttachment($this->attachmentModel->find($id), (string) $quote['uuid']),
+            'Uploaded',
+            201
+        );
+    }
+
+    /**
+     * GET /api/quotes/{uuid}/attachments/{attachmentUuid}
+     *
+     * A stored attachment, served the way the quote's PDF is: property photos,
+     * video frames and the pages of an architect's plan are never readable from
+     * the public web root. A token in the query string is accepted because the
+     * app loads these in `<img>` tags, which cannot carry a header, and the
+     * native build runs on a different origin from the API.
+     */
+    public function viewAttachment($uuid, $attachmentUuid)
+    {
+        $user = $this->resolveViewUser();
+        if (!$user) return $this->respondUnauthorized();
+
+        $quote = $this->quoteModel->findByUuid((string) $uuid);
+        if (!$quote || !$this->canAccessRecord($quote, $user)) {
+            return $this->respondError('Quote not found', 404);
+        }
+
+        $attachment = $this->attachmentModel
+            ->where('quote_id', (int) $quote['id'])
+            ->where('uuid', (string) $attachmentUuid)
+            ->first();
+        if (!$attachment) {
+            return $this->respondError('Attachment not found', 404);
+        }
+
+        try {
+            $path = $this->attachmentFiles->readablePath($attachment);
+        } catch (DomainException) {
+            return $this->respondError('Attachment not found', 404);
+        }
+
+        $name = preg_replace('/[^a-zA-Z0-9_\-.]/', '_', basename($path));
+
+        return $this->response
+            ->setHeader('Content-Type', QuoteAttachmentService::mimeType($path))
+            ->setHeader('Content-Disposition', 'inline; filename="' . $name . '"')
+            // The stored file never changes under its name, so let the browser
+            // keep it: the plan grid, the full-screen viewer and the crop all
+            // ask for the same page image. `private` keeps it out of any proxy.
+            ->setHeader('Cache-Control', 'private, max-age=86400')
+            ->setBody((string) file_get_contents($path));
     }
 
     /** DELETE /api/quotes/{uuid}/attachments/{attachmentUuid} */
@@ -713,7 +770,7 @@ class QuotesController extends BaseApiController
             }
         }
         foreach ($related as $row) {
-            $this->removeFile($row['path']);
+            $this->attachmentFiles->remove($row);
             $this->attachmentModel->delete((int) $row['id']);
         }
         return $this->respondSuccess(null, 'Removed');
@@ -743,20 +800,24 @@ class QuotesController extends BaseApiController
         foreach ($this->attachmentModel->forQuote((int) $quote['id'], ['plan_page']) as $page) {
             $meta = json_decode((string) $page['meta'], true);
             if (($meta['source'] ?? null) === $pdf['uuid']) {
-                $this->removeFile($page['path']);
+                $this->attachmentFiles->remove($page);
                 $this->attachmentModel->delete((int) $page['id']);
             }
         }
 
-        $dir = $this->attachmentDir($quote) . '/plan-' . $pdf['uuid'];
-        if (!is_dir(FCPATH . $dir)) {
-            mkdir(FCPATH . $dir, 0755, true);
+        // The pages are stored beside the plan, inside the private store: a page
+        // of an architect's drawing is as private as the drawing itself.
+        $sub = 'plan-' . $pdf['uuid'];
+        try {
+            $source = $this->attachmentFiles->readablePath($pdf);
+            $dir    = $this->attachmentFiles->requiredDirectory($this->attachmentFiles->relativeDirectory($quote, $sub));
+        } catch (DomainException) {
+            return $this->respondError('Plan not found', 404);
         }
 
         $pages = [];
         try {
             set_time_limit(240);
-            $source  = FCPATH . ltrim($pdf['path'], '/');
             $counter = new \Imagick();
             $counter->pingImage($source);
             $pageCount = min(self::MAX_PLAN_PAGES, $counter->getNumberImages());
@@ -774,18 +835,18 @@ class QuotesController extends BaseApiController
                 $page->clear();
 
                 $name = 'page-' . ($i + 1) . '.jpg';
-                $flat->writeImage(FCPATH . $dir . '/' . $name);
+                $flat->writeImage($dir . DIRECTORY_SEPARATOR . $name);
                 $flat->clear();
 
                 $id = $this->attachmentModel->insert([
                     'uuid'       => Uuid::uuid4()->toString(),
                     'quote_id'   => (int) $quote['id'],
                     'kind'       => 'plan_page',
-                    'path'       => '/' . $dir . '/' . $name,
+                    'path'       => $this->attachmentFiles->relativePath($quote, $name, $sub),
                     'meta'       => json_encode(['page' => $i + 1, 'source' => $pdf['uuid']]),
                     'sort_order' => $i,
                 ], true);
-                $pages[] = $this->quotes->presentAttachment($this->attachmentModel->find($id));
+                $pages[] = $this->quotes->presentAttachment($this->attachmentModel->find($id), (string) $quote['uuid']);
             }
         } catch (\Throwable $e) {
             log_message('error', 'Plan PDF conversion failed: ' . $e->getMessage());
@@ -816,8 +877,14 @@ class QuotesController extends BaseApiController
 
         $paths = [];
         foreach ($this->attachmentModel->forQuote((int) $quote['id'], $kinds) as $att) {
-            if ($wanted === [] || in_array($att['uuid'], $wanted, true)) {
-                $paths[] = FCPATH . ltrim($att['path'], '/');
+            if ($wanted !== [] && !in_array($att['uuid'], $wanted, true)) {
+                continue;
+            }
+            try {
+                // Also migrates an image still sitting in the web root.
+                $paths[] = $this->attachmentFiles->readablePath($att);
+            } catch (DomainException) {
+                log_message('warning', 'Quote attachment ' . $att['uuid'] . ' has no readable file');
             }
         }
         if ($paths === []) {
@@ -999,16 +1066,4 @@ class QuotesController extends BaseApiController
         return $stored;
     }
 
-    private function attachmentDir(array $quote): string
-    {
-        return 'uploads/quotes/' . ($quote['organization_id'] ?? 'default') . '/' . $quote['uuid'] . '/attachments';
-    }
-
-    private function removeFile(?string $path): void
-    {
-        $path = ltrim((string) $path, '/');
-        if ($path !== '' && str_starts_with($path, 'uploads/quotes/') && !str_contains($path, '..') && is_file(FCPATH . $path)) {
-            @unlink(FCPATH . $path);
-        }
-    }
 }

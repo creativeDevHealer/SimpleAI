@@ -78,6 +78,14 @@ class SubscriptionService
 
     private function normalizePlan(array $plan): array
     {
+        // getActiveWithPlan() aliases the plan columns as plan_*, so each field
+        // is read from the alias first and from a plain plan row second.
+        $pick = static function (string $field, $fallback) use ($plan) {
+            $value = $plan['plan_' . $field] ?? $plan[$field] ?? null;
+
+            return ($value === null || $value === '') ? $fallback : $value;
+        };
+
         return [
             'id'                => $plan['plan_id'] ?? $plan['id'],
             'name'              => $plan['plan_name'] ?? $plan['name'],
@@ -86,7 +94,41 @@ class SubscriptionService
             'max_employees'     => (int) ($plan['max_employees'] ?? 0),
             'has_organization'  => (int) ($plan['has_organization'] ?? 0),
             'features'          => json_decode($plan['features'] ?? '[]', true),
+
+            // AI pricing model. Read-only here: nothing in this service meters
+            // AI usage or enforces these figures yet.
+            'currency'                   => (string) $pick('currency', 'ILS'),
+            'included_users'             => (int) $pick('included_users', 1),
+            'user_overage_price_monthly' => (float) $pick('user_overage_price_monthly', 0),
+            'ai_projects_included'       => (int) $pick('ai_projects_included', 0),
+            'ai_projects_shared'         => (int) $pick('ai_projects_shared', 0),
+            'ai_quota_cumulative'        => (int) $pick('ai_quota_cumulative', 0),
+            'ai_overage_price'           => (float) $pick('ai_overage_price', 0),
+            'ai_max_area_sqm'            => $pick('ai_max_area_sqm', null) === null ? null : (int) $pick('ai_max_area_sqm', 0),
+            'ai_max_plan_pages'          => $pick('ai_max_plan_pages', null) === null ? null : (int) $pick('ai_max_plan_pages', 0),
+            'ai_processing_passes'       => (int) $pick('ai_processing_passes', 1),
+            'trial_days'                 => (int) $pick('trial_days', 0),
+            'trial_grace_days'           => (int) $pick('trial_grace_days', 0),
+            'is_trial'                   => (int) $pick('is_trial', 0),
+            'capabilities'               => $this->decodeJsonColumn($pick('capabilities', null)),
         ];
+    }
+
+    /**
+     * Decode a JSON column that may arrive as a string, as an already-decoded
+     * array, or not at all.
+     */
+    private function decodeJsonColumn($value): array
+    {
+        if (is_array($value)) {
+            return $value;
+        }
+
+        if (!is_string($value) || $value === '') {
+            return [];
+        }
+
+        return json_decode($value, true) ?? [];
     }
 
     /**
@@ -163,14 +205,18 @@ class SubscriptionService
     }
 
     /**
-     * Get all available plans
+     * Get the plans that are offered on the subscriptions screen.
+     *
+     * Only `is_listed` plans: the legacy free/expert rows are still active (and
+     * still resolved by getBySlug) but are not part of the current price list.
+     * Every figure the page shows comes from the row, never from the client.
      */
     public function getAvailablePlans(): array
     {
-        $plans = $this->planModel->getActivePlans();
+        $plans = $this->planModel->getListedPlans();
 
         return array_map(function ($plan) {
-            return $this->planModel->decodeFeatures($plan);
+            return $this->planModel->decodePlan($plan);
         }, $plans);
     }
 

@@ -466,6 +466,7 @@ $routes->group('api', ['namespace' => 'App\Controllers\Api', 'filter' => 'cors:a
     $routes->get('quotes/(:segment)/document', 'QuotesController::document/$1');
     $routes->post('quotes/(:segment)/invoice', 'QuotesController::convertToInvoice/$1');
     $routes->post('quotes/(:segment)/attachments', 'QuotesController::uploadAttachment/$1');
+    $routes->get('quotes/(:segment)/attachments/(:segment)', 'QuotesController::viewAttachment/$1/$2');
     $routes->delete('quotes/(:segment)/attachments/(:segment)', 'QuotesController::deleteAttachment/$1/$2');
     $routes->post('quotes/(:segment)/plan-pages', 'QuotesController::planPages/$1');
     $routes->post('quotes/(:segment)/ai-takeoff', 'QuotesController::aiTakeoff/$1');

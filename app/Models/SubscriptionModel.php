@@ -65,12 +65,29 @@ class SubscriptionModel extends Model
     {
         $now = date('Y-m-d H:i:s');
 
-        return $this->select('subscriptions.*, subscription_plans.name as plan_name, 
-                             subscription_plans.slug as plan_slug, 
+        // The AI pricing columns are aliased plan_* so they can never be
+        // shadowed by a same-named column on subscriptions; SubscriptionService
+        // ::normalizePlan() reads the alias first.
+        return $this->select('subscriptions.*, subscription_plans.name as plan_name,
+                             subscription_plans.slug as plan_slug,
                              subscription_plans.monthly_pdf_limit,
                              subscription_plans.max_employees,
                              subscription_plans.has_organization,
-                             subscription_plans.features')
+                             subscription_plans.features,
+                             subscription_plans.currency as plan_currency,
+                             subscription_plans.included_users as plan_included_users,
+                             subscription_plans.user_overage_price_monthly as plan_user_overage_price_monthly,
+                             subscription_plans.ai_projects_included as plan_ai_projects_included,
+                             subscription_plans.ai_projects_shared as plan_ai_projects_shared,
+                             subscription_plans.ai_quota_cumulative as plan_ai_quota_cumulative,
+                             subscription_plans.ai_overage_price as plan_ai_overage_price,
+                             subscription_plans.ai_max_area_sqm as plan_ai_max_area_sqm,
+                             subscription_plans.ai_max_plan_pages as plan_ai_max_plan_pages,
+                             subscription_plans.ai_processing_passes as plan_ai_processing_passes,
+                             subscription_plans.trial_days as plan_trial_days,
+                             subscription_plans.trial_grace_days as plan_trial_grace_days,
+                             subscription_plans.is_trial as plan_is_trial,
+                             subscription_plans.capabilities as plan_capabilities')
             ->join('subscription_plans', 'subscription_plans.id = subscriptions.plan_id')
             ->where('subscriptions.organization_id', $organizationId)
             ->where('subscriptions.started_at <=', $now)

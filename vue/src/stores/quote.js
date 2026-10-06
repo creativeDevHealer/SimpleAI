@@ -1,5 +1,6 @@
 import { defineStore } from "pinia";
-import { QuoteApi, withAuthToken } from "@/services/QuoteService";
+import { QuoteApi, appendAuthToken, withAuthToken } from "@/services/QuoteService";
+import { getToken } from "@/utils/tokenStorage";
 import { useAuthStore } from "@/stores/auth";
 import * as calc from "@/utils/quoteCalc";
 import { DEFAULT_UNIT_SYSTEM, normalizeUnitSystem } from "@/utils/quoteUnits";
@@ -86,6 +87,9 @@ export const useQuoteStore = defineStore("quote", {
     priceListItems: [],
     elementTypes: [],
     attachments: [],
+    // The token the attachment endpoint is called with. Kept out of the offline
+    // cache on purpose: it belongs to this session, not to the quote.
+    viewToken: null,
     permissions: {},
     drawingOutOfDate: false,
 
@@ -100,6 +104,19 @@ export const useQuoteStore = defineStore("quote", {
   }),
 
   getters: {
+    /**
+     * The attachments with a URL an `<img>` can actually load.
+     *
+     * A photo of a property or a page of an architect's plan is served by an
+     * authenticated endpoint, never from the web root, and an image request
+     * carries no Authorization header — so the token travels in the query
+     * string, exactly as it does for the quote PDF. It is added here rather
+     * than in `attachments` so the offline cache never holds a token, and so a
+     * refreshed token reaches every image at once.
+     */
+    attachmentFiles: (s) =>
+      s.attachments.map((a) => ({ ...a, url: appendAuthToken(a.url, s.viewToken) })),
+
     rules: (s) => calc.normalizeRules(s.priceList?.rules),
     // The quote row is the single source of truth for the unit system. The
     // drawing only ever carries a copy of it (its geometry is in metres), so it
@@ -217,6 +234,7 @@ export const useQuoteStore = defineStore("quote", {
         this.uuid = uuid;
       }
       this.loadError = null;
+      await this.readViewToken();
 
       if (same && background) {
         if (!this.hasPendingChanges) this.refresh();
@@ -249,6 +267,18 @@ export const useQuoteStore = defineStore("quote", {
       const res = await QuoteApi.get(this.uuid);
       if (res?.status && !this.hasPendingChanges) {
         this.apply(res.data);
+      }
+      // After the call, so a token the request itself refreshed is the one the
+      // attachment images are loaded with.
+      await this.readViewToken();
+    },
+
+    /** Reads the current token, which `attachmentFiles` puts on image URLs. */
+    async readViewToken() {
+      try {
+        this.viewToken = (await getToken()) || null;
+      } catch {
+        this.viewToken = null;
       }
     },
 

@@ -43,17 +43,19 @@ class QuoteService
     protected QuoteItemModel $items;
     protected PriceListItemModel $listItems;
     protected QuoteAttachmentModel $attachments;
+    protected QuoteAttachmentService $attachmentFiles;
     protected QuotePricingService $pricing;
 
     public function __construct(?QuotePricingService $pricing = null)
     {
-        $this->quotes      = new QuoteModel();
-        $this->drawings    = new QuoteDrawingModel();
-        $this->versions    = new QuoteDrawingVersionModel();
-        $this->items       = new QuoteItemModel();
-        $this->listItems   = new PriceListItemModel();
-        $this->attachments = new QuoteAttachmentModel();
-        $this->pricing     = $pricing ?? new QuotePricingService();
+        $this->quotes          = new QuoteModel();
+        $this->drawings        = new QuoteDrawingModel();
+        $this->versions        = new QuoteDrawingVersionModel();
+        $this->items           = new QuoteItemModel();
+        $this->listItems       = new PriceListItemModel();
+        $this->attachments     = new QuoteAttachmentModel();
+        $this->attachmentFiles = new QuoteAttachmentService($this->attachments);
+        $this->pricing         = $pricing ?? new QuotePricingService();
     }
 
     // =========================================================================
@@ -1539,7 +1541,10 @@ class QuoteService
             'price_list'          => $list ? $this->pricing->presentList($list) : null,
             'price_list_items'    => $list ? $this->pricing->presentItems((int) $list['id']) : [],
             'element_types'       => $this->pricing->catalog()['types'],
-            'attachments'         => array_map([$this, 'presentAttachment'], $this->attachments->forQuote((int) $quote['id'])),
+            'attachments'         => array_map(
+                fn(array $attachment): array => $this->presentAttachment($attachment, (string) $quote['uuid']),
+                $this->attachments->forQuote((int) $quote['id'])
+            ),
         ];
     }
 
@@ -1593,14 +1598,22 @@ class QuoteService
         return $out;
     }
 
-    public function presentAttachment(array $a): array
+    /**
+     * An attachment as the app sees it.
+     *
+     * `url` is the authenticated endpoint, never the file itself: these are the
+     * customer's property photos and their architect's plans, so they are read
+     * through QuotesController::viewAttachment the same way the generated quote
+     * PDF is. The caller adds its token to the URL (see `withAuthToken` on the
+     * client), which is what lets an `<img>` tag load it.
+     */
+    public function presentAttachment(array $a, string $quoteUuid): array
     {
         return [
             'id'         => (int) $a['id'],
             'uuid'       => $a['uuid'],
             'kind'       => $a['kind'],
-            'path'       => $a['path'],
-            'url'        => base_url(ltrim($a['path'], '/')),
+            'url'        => $this->attachmentFiles->viewUrl($quoteUuid, (string) $a['uuid']),
             'meta'       => $a['meta'] ? json_decode($a['meta'], true) : null,
             'sort_order' => (int) $a['sort_order'],
         ];

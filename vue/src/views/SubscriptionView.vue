@@ -62,10 +62,11 @@
                     <div v-else class="plans-grid">
                         <div v-for="plan in plans" :key="plan.id" :class="['plan-box', {
                             'current-plan-box': isCurrentPlan(plan),
-                            'selected': expandedPlan === plan.id
+                            'selected': expandedPlan === plan.id,
+                            'trial-plan-box': isTrialPlan(plan)
                         }]" @click="togglePlan(plan.id)">
                             <!-- Most Popular Badge -->
-                            <div v-if="plan.slug === 'professional'" class="popular-badge">
+                            <div v-if="isRecommended(plan)" class="popular-badge">
                                 {{ $t('subscription.recommended') }}
                             </div>
 
@@ -75,30 +76,55 @@
 
                                 <!-- Price -->
                                 <div v-if="plan.price_monthly > 0" class="plan-box-price">
-                                    <span class="currency">₪</span>
-                                    <span class="amount">{{ plan.price_monthly }}</span>
+                                    <span class="currency">{{ currencySymbol(plan) }}</span>
+                                    <span class="amount">{{ formatAmount(plan.price_monthly) }}</span>
+                                    <span class="period">{{ $t('subscription.tiers.perMonthShort') }}</span>
                                 </div>
                                 <div v-else class="plan-box-price free-price">
                                     {{ $t('subscription.free') }}
                                 </div>
 
-                                <!-- PDF Limit -->
-                                <div class="plan-box-limit">
-                                    <v-icon size="20" color="success">mdi-file-pdf-box</v-icon>
-                                    <span>
-                                        {{ plan.monthly_pdf_limit === -1 ? $t('subscription.unlimited') :
-                                            plan.monthly_pdf_limit
-                                        }}
-                                    </span>
+                                <!-- Yearly price, paid up front -->
+                                <div v-if="plan.price_yearly > 0" class="plan-box-yearly">
+                                    {{ currencySymbol(plan) }}{{ formatAmount(plan.price_yearly) }}
+                                    {{ $t('subscription.tiers.perYearShort') }}
+                                </div>
+                                <div v-else-if="isTrialPlan(plan)" class="plan-box-yearly">
+                                    {{ $t('subscription.tiers.trialLength', { days: plan.trial_days }) }}
                                 </div>
 
-                                <!-- Discount Badge -->
-                                <div v-if="getDiscount(plan) > 0" class="discount-badge-small">
-                                    {{ $t('subscription.save') }} {{ getDiscount(plan) }}%
+                                <!-- Creator users + AI quota -->
+                                <dl class="plan-box-specs">
+                                    <div class="spec-row">
+                                        <dt>
+                                            <v-icon size="15" color="success">mdi-account-multiple-outline</v-icon>
+                                            {{ $t('subscription.tiers.creatorUsers') }}
+                                        </dt>
+                                        <dd>{{ plan.included_users }}</dd>
+                                    </div>
+                                    <div class="spec-row">
+                                        <dt>
+                                            <v-icon size="15" color="success">mdi-robot-outline</v-icon>
+                                            {{ $t('subscription.tiers.aiProjects') }}
+                                        </dt>
+                                        <dd>{{ aiQuotaValue(plan) }}</dd>
+                                    </div>
+                                </dl>
+
+                                <div v-if="!isTrialPlan(plan) && Number(plan.ai_projects_shared)
+                                    && Number(plan.ai_projects_included) !== 0" class="plan-box-note">
+                                    {{ $t('subscription.tiers.sharedAcrossTeam') }}
                                 </div>
                             </div>
                         </div>
                     </div>
+
+                    <p class="pricing-note">
+                        {{ $t('subscription.tiers.pricingNote', { currency: listedCurrency }) }}
+                    </p>
+                    <p class="pricing-note pricing-note-muted">
+                        {{ $t('subscription.tiers.aiProjectMeaning') }}
+                    </p>
                 </div>
 
                 <!-- Contact Section -->
@@ -338,7 +364,7 @@
                 <div class="sheet-title-with-badges">
                     <h2 class="plan-name-title">{{ getPlanDisplayName(getSelectedPlan() || {}) || '' }}</h2>
                     <div class="title-badges-row-compact">
-                        <span v-if="getSelectedPlan()?.slug === 'professional'"
+                        <span v-if="isRecommended(getSelectedPlan() || {})"
                             class="sheet-badge-compact recommended-badge-compact">
                             <v-icon size="12">mdi-star</v-icon>
                             <span class="badge-text">{{ $t('subscription.recommended') }}</span>
@@ -355,16 +381,53 @@
 
                 <!-- Price Hero Section -->
                 <div class="price-hero-section">
-                    <div class="price-display">
-                        <span class="price-currency">₪</span>
-                        <span class="price-amount">{{ getSelectedPlan().price_monthly }}</span>
+                    <div v-if="getSelectedPlan().price_monthly > 0" class="price-display">
+                        <span class="price-currency">{{ currencySymbol(getSelectedPlan()) }}</span>
+                        <span class="price-amount">{{ formatAmount(getSelectedPlan().price_monthly) }}</span>
                         <span class="price-period">/{{ $t('subscription.month') }}</span>
                     </div>
-                    <div class="price-subtitle">
-                        {{ getSelectedPlan().monthly_pdf_limit === -1 ? $t('subscription.unlimited') :
-                            getSelectedPlan().monthly_pdf_limit }} {{ $t('subscription.payment.pdfsPerMonth') }}
+                    <div v-else class="price-display">
+                        <span class="price-amount">{{ $t('subscription.free') }}</span>
+                    </div>
+                    <div v-if="getSelectedPlan().price_yearly > 0" class="price-subtitle">
+                        {{ currencySymbol(getSelectedPlan()) }}{{ formatAmount(getSelectedPlan().price_yearly) }}
+                        {{ $t('subscription.tiers.perYearUpFront') }}
+                    </div>
+                    <div v-else-if="isTrialPlan(getSelectedPlan())" class="price-subtitle">
+                        {{ $t('subscription.tiers.trialLength', { days: getSelectedPlan().trial_days }) }}
                     </div>
                 </div>
+
+                <!-- What the tier includes, as figures -->
+                <div class="tier-spec-grid">
+                    <div class="tier-spec">
+                        <div class="tier-spec-label">{{ $t('subscription.tiers.creatorUsers') }}</div>
+                        <div class="tier-spec-value">{{ getSelectedPlan().included_users }}</div>
+                    </div>
+                    <div class="tier-spec">
+                        <div class="tier-spec-label">{{ $t('subscription.tiers.aiProjects') }}</div>
+                        <div class="tier-spec-value">{{ aiQuotaValue(getSelectedPlan()) }}</div>
+                    </div>
+                    <div v-if="getSelectedPlan().ai_overage_price > 0" class="tier-spec">
+                        <div class="tier-spec-label">{{ $t('subscription.tiers.extraAiProject') }}</div>
+                        <div class="tier-spec-value">
+                            {{ currencySymbol(getSelectedPlan()) }}{{
+                                formatAmount(getSelectedPlan().ai_overage_price) }}
+                        </div>
+                    </div>
+                    <div v-if="getSelectedPlan().user_overage_price_monthly > 0" class="tier-spec">
+                        <div class="tier-spec-label">{{ $t('subscription.tiers.extraCreatorUser') }}</div>
+                        <div class="tier-spec-value">
+                            {{ currencySymbol(getSelectedPlan()) }}{{
+                                formatAmount(getSelectedPlan().user_overage_price_monthly) }}{{
+                                $t('subscription.tiers.perMonthShort') }}
+                        </div>
+                    </div>
+                </div>
+
+                <p v-if="getSelectedPlan().ai_overage_price > 0" class="tier-fineprint">
+                    {{ $t('subscription.tiers.overageNoLicence') }}
+                </p>
 
                 <!-- Features List -->
                 <div v-if="getSelectedPlanFeatures().length > 0" class="features-section">
@@ -383,6 +446,39 @@
                     </div>
                 </div>
 
+                <!-- AI project limits -->
+                <div v-if="aiLimitLines(getSelectedPlan()).length > 0" class="features-section">
+                    <h3 class="section-header">
+                        <v-icon size="20" color="success" class="me-2">mdi-ruler-square</v-icon>
+                        {{ $t('subscription.tiers.limitsTitle') }}
+                    </h3>
+                    <div class="plan-features-list">
+                        <div v-for="(line, index) in aiLimitLines(getSelectedPlan())" :key="index"
+                            class="feature-item-sheet">
+                            <div class="feature-icon-wrapper">
+                                <v-icon size="16" color="success">mdi-information-outline</v-icon>
+                            </div>
+                            <span class="feature-text">{{ line }}</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Trial terms -->
+                <AlertBox v-if="isTrialPlan(getSelectedPlan())" type="info" class="mt-2">
+                    <div class="alert-row-2">
+                        <p class="mb-0">
+                            {{ $t('subscription.tiers.trialTerms', {
+                                days: getSelectedPlan().trial_days,
+                                graceDays: getSelectedPlan().trial_grace_days,
+                                projects: trialMaxRealProjects(getSelectedPlan())
+                            }) }}
+                        </p>
+                    </div>
+                </AlertBox>
+
+                <!-- Not billed as an extra project -->
+                <p class="tier-fineprint">{{ $t('subscription.tiers.notBilled') }}</p>
+
                 <!-- Action Button -->
                 <v-btn v-if="isCurrentPlan(getSelectedPlan())" color="grey-lighten-2" variant="flat" block
                     size="x-large" disabled class="sheet-action-btn mt-6">
@@ -393,6 +489,22 @@
                     size="x-large" disabled class="sheet-action-btn mt-6">
                     {{ $t('subscription.freePlanBtn') }}
                 </v-btn>
+                <!--
+                    Checkout is wired to CardCom, which is set up for shekels only.
+                    A tier priced in any other currency cannot be charged correctly
+                    yet, so it points at the contact route instead of taking money.
+                -->
+                <div v-else-if="!isPurchasable(getSelectedPlan())" class="tier-unavailable mt-6">
+                    <div class="tier-unavailable-title">
+                        <v-icon size="18" color="warning" class="me-1">mdi-clock-outline</v-icon>
+                        {{ $t('subscription.tiers.unavailableTitle') }}
+                    </div>
+                    <p class="tier-unavailable-text">{{ $t('subscription.tiers.unavailableText') }}</p>
+                    <v-btn color="success" variant="flat" block size="large" href="mailto:support@simpleai.co.il">
+                        <v-icon start>mdi-email</v-icon>
+                        {{ $t('subscription.contactBtn') }}
+                    </v-btn>
+                </div>
                 <v-btn v-else color="success" variant="flat" block size="x-large" class="sheet-action-btn mt-6"
                     @click="selectPlanForPurchase(getSelectedPlan())" elevation="2">
                     <v-icon start size="22">mdi-credit-card-check</v-icon>
@@ -546,7 +658,7 @@ import AlertBox from '@/components/AlertBox.vue'
 import PaymentSheet from '@/components/PaymentSheet.vue'
 import { useCardCom } from '@/composables/useCardCom'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const { showSnackbar } = useSnackbar()
@@ -936,14 +1048,88 @@ const getInvoiceStatusColor = (status) => {
     return colors[status] || 'grey'
 }
 
-// Get plan display name based on slug
+// Get plan display name. The tier names live in the database so that
+// management can rename a tier; only the three legacy slugs still have
+// translated names in the locale files.
 const getPlanDisplayName = (plan) => {
     const nameMap = {
         'starter': t('subscription.plans.starter'),
         'professional': t('subscription.plans.professional'),
         'expert': t('subscription.plans.expert')
     }
-    return nameMap[plan.slug] || plan.name
+    if (nameMap[plan.slug]) return nameMap[plan.slug]
+    return isHebrew.value ? (plan.name || plan.name_en) : (plan.name_en || plan.name)
+}
+
+// ─── AI pricing model helpers ───────────────────────────────────────────────
+// Every figure below comes from the plan row, never from this file: the client
+// requires prices, quotas and add-ons to be changeable in management.
+
+const isHebrew = computed(() => String(locale.value || '').toLowerCase().startsWith('he'))
+
+const currencySymbols = { USD: '$', ILS: '₪', EUR: '€' }
+
+const currencySymbol = (plan) => currencySymbols[plan?.currency] || plan?.currency || '₪'
+
+// The currency the price list is quoted in, for the "before tax" note.
+const listedCurrency = computed(() => plans.value[0]?.currency || 'USD')
+
+const formatAmount = (value) => {
+    const n = Number(value)
+    if (!isFinite(n)) return '0'
+    return n % 1 === 0 ? String(n) : n.toFixed(2)
+}
+
+const isTrialPlan = (plan) => !!Number(plan?.is_trial)
+
+// Highest included AI allowance that is not the trial — the tier we push.
+const isRecommended = (plan) => {
+    const paid = plans.value.filter(p => !Number(p.is_trial) && Number(p.ai_projects_included) > 0)
+    if (paid.length === 0) return false
+    const best = paid.reduce((a, b) =>
+        Number(b.ai_projects_included) > Number(a.ai_projects_included) ? b : a)
+    return best.id === plan?.id && paid.length > 1
+}
+
+// 0 = none included, -1 = unlimited, otherwise that many. The trial's allowance
+// is a one-off total rather than a monthly one.
+const aiQuotaValue = (plan) => {
+    const n = Number(plan?.ai_projects_included ?? 0)
+    if (n < 0) return t('subscription.unlimited')
+    if (n === 0) return t('subscription.tiers.aiAsNeeded')
+    if (isTrialPlan(plan)) return t('subscription.tiers.aiTotal', { count: n })
+    return t('subscription.tiers.aiPerMonth', { count: n })
+}
+
+const aiLimitLines = (plan) => {
+    if (!plan) return []
+    const lines = []
+    if (plan.ai_max_area_sqm) {
+        lines.push(t('subscription.tiers.limitArea', { area: plan.ai_max_area_sqm }))
+    }
+    if (plan.ai_max_plan_pages) {
+        lines.push(t('subscription.tiers.limitPages', { pages: plan.ai_max_plan_pages }))
+    }
+    if (Number(plan.ai_processing_passes) > 0) {
+        lines.push(t('subscription.tiers.limitPasses', { passes: plan.ai_processing_passes }))
+    }
+    if (Number(plan.ai_projects_included) > 0 && !isTrialPlan(plan)) {
+        lines.push(Number(plan.ai_quota_cumulative)
+            ? t('subscription.tiers.quotaCumulative')
+            : t('subscription.tiers.quotaNotCumulative'))
+    }
+    return lines
+}
+
+const trialMaxRealProjects = (plan) =>
+    plan?.capabilities?.trial_max_real_projects ?? plan?.ai_projects_included ?? 0
+
+// Checkout runs through CardCom, which is configured for shekels. Anything
+// priced in another currency, and the trial, must not open the payment sheet.
+const isPurchasable = (plan) => {
+    if (!plan || isTrialPlan(plan)) return false
+    if (Number(plan.price_monthly) <= 0) return false
+    return (plan.currency || 'ILS') === 'ILS'
 }
 
 // Check if plan is current plan
@@ -990,8 +1176,7 @@ const getPlanFeatures = (plan) => {
 
     // Check if features support multiple languages
     if (features.length > 0 && features[0].he && features[0].en) {
-        // Return array of translated strings based on current locale
-        const currentLang = t('hello') === 'שלום' ? 'he' : 'en'
+        const currentLang = isHebrew.value ? 'he' : 'en'
         return features.map(f => f[currentLang] || f.he || f.en || '')
     }
 
@@ -999,13 +1184,15 @@ const getPlanFeatures = (plan) => {
     return features
 }
 
-// Get discount percentage (mock calculation - adjust as needed)
+// What paying a year up front saves against twelve monthly payments, derived
+// from the plan's own two prices rather than from a hardcoded table.
 const getDiscount = (plan) => {
-    // You can add real discount logic here based on plan data
-    if (plan.slug === 'starter') return 0
-    if (plan.slug === 'professional') return 30
-    if (plan.slug === 'expert') return 45
-    return 0
+    const monthly = Number(plan?.price_monthly ?? 0)
+    const yearly = Number(plan?.price_yearly ?? 0)
+    if (monthly <= 0 || yearly <= 0) return 0
+    const full = monthly * 12
+    if (yearly >= full) return 0
+    return Math.round(((full - yearly) / full) * 100)
 }
 
 // Get PDF usage color
@@ -1305,11 +1492,24 @@ onMounted(async () => {
     margin-bottom: 16px;
 }
 
+/* Four tiers read best as a 2x2 block on this narrow page. */
 .plans-grid {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(2, 1fr);
     gap: 12px;
     margin-bottom: 16px;
+}
+
+.pricing-note {
+    font-size: 0.78rem;
+    color: #7f8c8d;
+    text-align: center;
+    line-height: 1.5;
+    margin: 0 0 6px;
+}
+
+.pricing-note-muted {
+    color: #9aa5a6;
 }
 
 /* Plan Box */
@@ -1338,6 +1538,10 @@ onMounted(async () => {
 .plan-box.selected {
     border-color: #4CAF50;
     border-width: 3px;
+}
+
+.plan-box.trial-plan-box {
+    border-style: dashed;
 }
 
 .popular-badge {
@@ -1396,6 +1600,60 @@ onMounted(async () => {
     font-size: 1.1rem;
     font-weight: 600;
     color: #7f8c8d;
+}
+
+.plan-box-price .period {
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: #7f8c8d;
+}
+
+.plan-box-yearly {
+    font-size: 0.75rem;
+    color: #7f8c8d;
+    text-align: center;
+}
+
+/* Creator users + AI quota, the only two figures that differ by tier */
+.plan-box-specs {
+    width: 100%;
+    margin: 4px 0 0;
+    padding: 8px 0 0;
+    border-top: 1px solid #f0f0f0;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.spec-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+}
+
+.spec-row dt {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 0.72rem;
+    color: #7f8c8d;
+    line-height: 1.2;
+}
+
+.spec-row dd {
+    margin: 0;
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #2c3e50;
+    text-align: end;
+    line-height: 1.2;
+}
+
+.plan-box-note {
+    font-size: 0.68rem;
+    color: #9aa5a6;
+    text-align: center;
 }
 
 .plan-box-limit {
@@ -1824,6 +2082,63 @@ onMounted(async () => {
     font-size: 0.95rem;
     color: #555;
     font-weight: 500;
+}
+
+/* Tier figures in the details sheet */
+.tier-spec-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+    margin-bottom: 14px;
+}
+
+.tier-spec {
+    background: #f9fff9;
+    border: 1px solid #e8f5e9;
+    border-radius: 10px;
+    padding: 10px 12px;
+}
+
+.tier-spec-label {
+    font-size: 0.75rem;
+    color: #7f8c8d;
+    margin-bottom: 2px;
+}
+
+.tier-spec-value {
+    font-size: 1rem;
+    font-weight: 700;
+    color: #2c3e50;
+}
+
+.tier-fineprint {
+    font-size: 0.75rem;
+    color: #9aa5a6;
+    line-height: 1.5;
+    margin: 0 0 16px;
+}
+
+.tier-unavailable {
+    background: #fffaf0;
+    border: 1px solid #ffe2b3;
+    border-radius: 12px;
+    padding: 14px;
+}
+
+.tier-unavailable-title {
+    display: flex;
+    align-items: center;
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: #8a5a00;
+    margin-bottom: 4px;
+}
+
+.tier-unavailable-text {
+    font-size: 0.8rem;
+    color: #7f8c8d;
+    line-height: 1.5;
+    margin-bottom: 12px;
 }
 
 .features-section {
