@@ -24,6 +24,39 @@ export const UNITS = {
   DAY: { dim: "time", factor: 1.0 },
 };
 
+/**
+ * Which measurement system a price unit belongs to (null = neutral: a count or
+ * a duration means the same thing in both), and the unit that measures the same
+ * dimension in the other system. Mirrors QuoteCalculator::UNIT_SYSTEM_OF.
+ */
+export const UNIT_SYSTEM_OF = {
+  SF: "imperial",
+  SY: "imperial",
+  LF: "imperial",
+  CF: "imperial",
+  CY: "imperial",
+  M2: "metric",
+  M: "metric",
+  M3: "metric",
+  EA: null,
+  HR: null,
+  DAY: null,
+};
+
+export const UNIT_COUNTERPART = {
+  SF: "M2",
+  SY: "M2",
+  LF: "M",
+  CF: "M3",
+  CY: "M3",
+  M2: "SF",
+  M: "LF",
+  M3: "CF",
+};
+
+/** Errors no manual approval can clear: there would be nothing to price. */
+export const HARD_ERRORS = ["empty_drawing"];
+
 export const DEFAULT_RULES = {
   deduct_openings: true,
   apply_waste: true,
@@ -115,6 +148,30 @@ export function unitDimension(unit) {
 
 export function unitFactor(unit) {
   return UNITS[String(unit || "").toUpperCase()]?.factor ?? 1;
+}
+
+/**
+ * The unit a quote in `system` is priced in: an item sold per SF is quoted per
+ * m² in a metric quote, per LF becomes per m. Neutral units (EA, HR, DAY) and
+ * unknown codes are left alone, and so is a unit already in the right system.
+ * The quantity and the unit price move with unitRatio(), so the line total is
+ * unchanged — only the unit the client reads differs.
+ */
+export function unitForSystem(unit, system) {
+  const u = String(unit || "").trim().toUpperCase();
+  const belongs = UNIT_SYSTEM_OF[u] ?? null;
+  const target = String(system || "").trim().toLowerCase();
+  if (belongs === null || (target !== "imperial" && target !== "metric") || belongs === target) return u;
+  return UNIT_COUNTERPART[u] ?? u;
+}
+
+/** Quantity factor from one unit to another of the same dimension (price ÷ it). */
+export function unitRatio(from, to) {
+  const f = String(from || "").trim().toUpperCase();
+  const t = String(to || "").trim().toUpperCase();
+  if (f === t || !UNITS[f] || !UNITS[t] || UNITS[f].dim !== UNITS[t].dim) return 1;
+  const factor = unitFactor(f);
+  return factor > 0 ? unitFactor(t) / factor : 1;
 }
 
 export function geometryOf(element, typeGeometry = {}) {
@@ -511,4 +568,14 @@ function isConnected(end, walls, selfIndex) {
 
 export function hasErrors(issues) {
   return issues.some((i) => i.level === "error");
+}
+
+/** True when not even a manual approval can produce a quote from this drawing. */
+export function hasHardErrors(issues) {
+  return issues.some((i) => i.level === "error" && HARD_ERRORS.includes(i.code));
+}
+
+/** Whether the user may approve these errors and continue anyway. */
+export function canOverrideIssues(issues) {
+  return hasErrors(issues) && !hasHardErrors(issues);
 }

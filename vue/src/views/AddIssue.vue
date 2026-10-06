@@ -1858,6 +1858,11 @@ const applyAiResult = ({ defect, recommendation, location, custom_standard }) =>
 
     if (custom_standard) {
         form.value.custom_standard = custom_standard
+    } else {
+        // The model is told never to invent a standard, so an empty one is a
+        // real answer rather than a failure — but it used to pass silently and
+        // look like the field had simply been missed.
+        showSnackbar(t('issue.add.aiNoStandard'), 'info')
     }
 }
 

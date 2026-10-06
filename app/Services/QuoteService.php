@@ -94,7 +94,7 @@ class QuoteService
             'currency'        => $list['currency'] ?? 'USD',
             'tax_label'       => $list['tax_label'] ?? null,
             'tax_rate'        => $list['tax_rate'] ?? 0,
-            'unit_system'     => $header['unit_system'] ?? ($list['unit_system'] ?? 'imperial'),
+            'unit_system'     => QuoteCalculator::normalizeUnitSystem($header['unit_system'] ?? ($list['unit_system'] ?? null)),
         ]);
         $row['quote_date']  = $row['quote_date'] ?? date('Y-m-d');
         $row['valid_until'] = $row['valid_until'] ?? date('Y-m-d', strtotime('+30 days'));
@@ -116,6 +116,10 @@ class QuoteService
 
     /**
      * Update header fields (screen 0 and the quote recipient).
+     *
+     * The unit system is a project-wide setting, so changing it here is pushed
+     * through the drawing and the bill of quantities at once — see
+     * applyUnitSystem(). Nothing is left half imperial and half metric.
      */
     public function updateHeader(array $quote, array $data): array
     {
@@ -124,13 +128,115 @@ class QuoteService
             return $quote;
         }
 
+        $newUnitSystem = null;
+        if (array_key_exists('unit_system', $update)) {
+            $wanted = QuoteCalculator::normalizeUnitSystem($update['unit_system']);
+            if ($wanted !== QuoteCalculator::normalizeUnitSystem($quote['unit_system'] ?? null)) {
+                $newUnitSystem = $wanted;
+            }
+            $update['unit_system'] = $wanted;
+        }
+
         $this->quotes->update((int) $quote['id'], $update);
         $this->touchRevision($quote);
 
-        if (array_key_exists('tax_rate', $update)) {
+        if ($newUnitSystem !== null) {
+            // Recalculates the totals itself once every line has been converted.
+            $this->applyUnitSystem($this->quotes->find((int) $quote['id']), $newUnitSystem);
+        } elseif (array_key_exists('tax_rate', $update)) {
             $this->recalcTotals($this->quotes->find((int) $quote['id']));
         }
         return $this->quotes->find((int) $quote['id']);
+    }
+
+    /**
+     * Push the quote's unit system through the whole project.
+     *
+     * The drawing is deliberately an explicit no-op: its geometry is stored in
+     * metres whatever the setting says, so only the `unitSystem` flag that
+     * decides how lengths are shown and typed is rewritten. Not one coordinate
+     * is touched and no stored number is reinterpreted, so an existing drawing
+     * can never be corrupted by flipping the setting.
+     *
+     * Bill-of-quantities rows DO carry a unit, so a row priced in the other
+     * system's unit is converted: the quantity, the manual override and the
+     * unit price (with its cost parts) move together, which leaves the line
+     * total exactly where it was — 100 SF at $2 becomes 9.29 m² at $21.53.
+     *
+     * @return array{drawing: bool, items: int}
+     */
+    public function applyUnitSystem(array $quote, ?string $unitSystem = null): array
+    {
+        $system = QuoteCalculator::normalizeUnitSystem($unitSystem ?? ($quote['unit_system'] ?? null));
+        $rules  = $this->rulesForQuote($quote);
+
+        $drawingChanged = false;
+        $row            = $this->drawings->forQuote((int) $quote['id']);
+        if ($row) {
+            $stored = json_decode((string) ($row['data'] ?? ''), true);
+            if (!is_array($stored) || ($stored['unitSystem'] ?? null) !== $system) {
+                // decodeDrawing() forces the quote's system onto the stored data.
+                $this->drawings->update((int) $row['id'], [
+                    'data' => json_encode(self::decodeDrawing($row['data'] ?? null, $system)),
+                ]);
+                $drawingChanged = true;
+            }
+        }
+
+        $converted = 0;
+        foreach ($this->items->forQuote((int) $quote['id']) as $item) {
+            $from = strtoupper((string) $item['unit']);
+            $to   = QuoteCalculator::unitForSystem($from, $system);
+            if ($to === $from) {
+                continue;
+            }
+            $ratio = QuoteCalculator::unitRatio($from, $to);
+            if ($ratio <= 0) {
+                continue;
+            }
+
+            $update = ['unit' => $to, 'geo_qty' => round((float) $item['geo_qty'] * $ratio, 4)];
+            if ($item['qty_override'] !== null) {
+                $update['qty_override'] = round((float) $item['qty_override'] * $ratio, 4);
+            }
+            foreach (['unit_price', 'material_price', 'labor_price', 'equipment_price'] as $field) {
+                $update[$field] = round((float) $item[$field] / $ratio, 2);
+            }
+            if (!empty($item['calc_breakdown'])) {
+                $breakdown = json_decode((string) $item['calc_breakdown'], true);
+                if (is_array($breakdown)) {
+                    $breakdown['unit'] = $to;
+                    if (isset($breakdown['qty'])) {
+                        $breakdown['qty'] = round((float) $breakdown['qty'] * $ratio, 4);
+                    }
+                    $update['calc_breakdown'] = json_encode($breakdown);
+                }
+            }
+            // The audit trail of a manual quantity must read in the new unit too.
+            if (!empty($item['override_meta'])) {
+                $meta = json_decode((string) $item['override_meta'], true);
+                if (is_array($meta)) {
+                    foreach (['original', 'new'] as $field) {
+                        if (isset($meta[$field]) && is_numeric($meta[$field])) {
+                            $meta[$field] = round((float) $meta[$field] * $ratio, 4);
+                        }
+                    }
+                    $update['override_meta'] = json_encode($meta);
+                }
+            }
+
+            $line                  = QuoteCalculator::line(array_merge($item, $update), $rules);
+            $update['qty_final']   = $line['qty_final'];
+            $update['line_total']  = $line['line_total'];
+            $update['min_applied'] = $line['min_applied'] ? 1 : 0;
+
+            $this->items->update((int) $item['id'], $update);
+            $converted++;
+        }
+
+        $this->recalcTotals($this->quotes->find((int) $quote['id']));
+
+        return ['drawing' => $drawingChanged, 'items' => $converted];
     }
 
     public function duplicate(array $quote, array $data, int $userId): array
@@ -251,32 +357,44 @@ class QuoteService
     // Drawing (screen 3.1)
     // =========================================================================
 
-    public static function emptyDrawing(?string $unitSystem = 'imperial'): array
+    public static function emptyDrawing(?string $unitSystem = null): array
     {
         return [
             'version'    => 1,
-            'unitSystem' => $unitSystem === 'metric' ? 'metric' : 'imperial',
+            'unitSystem' => QuoteCalculator::normalizeUnitSystem($unitSystem),
             'elements'   => [],
             'notes'      => [],
             'meta'       => [],
         ];
     }
 
-    public static function decodeDrawing(?string $json, ?string $unitSystem = 'imperial'): array
+    /**
+     * Read a stored drawing. The quote row owns the unit system, so when one is
+     * passed it replaces whatever flag the stored JSON happens to carry — that
+     * is the whole fix for "the setting is half applied": a drawing saved under
+     * the old setting is shown in the quote's system from now on. The geometry
+     * is in metres either way, so nothing is converted or reinterpreted.
+     */
+    public static function decodeDrawing(?string $json, ?string $unitSystem = null): array
     {
         $data = $json ? json_decode($json, true) : null;
         if (!is_array($data)) {
             return self::emptyDrawing($unitSystem);
         }
-        return array_merge(self::emptyDrawing($unitSystem), $data);
+        $out = array_merge(self::emptyDrawing($unitSystem), $data);
+        $out['unitSystem'] = $unitSystem !== null
+            ? QuoteCalculator::normalizeUnitSystem($unitSystem)
+            : QuoteCalculator::normalizeUnitSystem($out['unitSystem'] ?? null);
+        return $out;
     }
 
     /**
      * Keep only known fields with sane types before a drawing is stored.
+     * $unitSystem (the quote row's) wins over whatever the client sent.
      */
-    public static function sanitizeDrawing(array $data): array
+    public static function sanitizeDrawing(array $data, ?string $unitSystem = null): array
     {
-        $out = self::emptyDrawing($data['unitSystem'] ?? 'imperial');
+        $out = self::emptyDrawing($unitSystem ?? ($data['unitSystem'] ?? null));
         $id  = static fn($v) => substr((string) preg_replace('/[^A-Za-z0-9_\-]/', '', (string) $v), 0, 64);
         $txt = static fn($v, int $max = 500) => mb_substr(trim(strip_tags((string) $v)), 0, $max);
 
@@ -384,7 +502,9 @@ class QuoteService
             ];
         }
 
-        $clean  = self::sanitizeDrawing($data);
+        // The quote row owns the unit system: a drawing save can never change it
+        // (that is what used to leave a quote half imperial and half metric).
+        $clean  = self::sanitizeDrawing($data, $quote['unit_system'] ?? null);
         $newRev = $current + 1;
         $json   = json_encode($clean);
 
@@ -394,11 +514,7 @@ class QuoteService
             $this->drawings->insert(['quote_id' => (int) $quote['id'], 'data' => $json, 'revision' => $newRev, 'updated_by' => $userId]);
         }
 
-        $update = ['drawing_revision' => $newRev];
-        if (in_array($clean['unitSystem'], ['imperial', 'metric'], true)) {
-            $update['unit_system'] = $clean['unitSystem'];
-        }
-        $this->quotes->update((int) $quote['id'], $update);
+        $this->quotes->update((int) $quote['id'], ['drawing_revision' => $newRev]);
 
         if ($versionSource !== '') {
             $this->versions->insert([
@@ -433,8 +549,11 @@ class QuoteService
 
         $issues = QuoteCalculator::validate($drawing, $itemsById, $catalog['geometry'], $catalog['unpriced'], $rules);
         return [
-            'issues'      => $issues,
-            'can_proceed' => !QuoteCalculator::hasErrors($issues),
+            'issues'       => $issues,
+            'can_proceed'  => !QuoteCalculator::hasErrors($issues),
+            // Errors normally block the quantities screen; all but "nothing has
+            // been drawn" can be approved by hand instead (screen 3.1).
+            'can_override' => QuoteCalculator::hasErrors($issues) && !QuoteCalculator::hasHardErrors($issues),
         ];
     }
 
@@ -446,30 +565,59 @@ class QuoteService
      * The 10-step pipeline of screen 3.2:
      *  1 latest drawing version · 2 active elements · 3 quantities per element
      *  4 linked material · 5 unit · 6 price from the active list · 7 waste & margin
-     *  8 create/update rows · 9 totals · 10 save the pricing version.
+     *  8 merge identical lines and create/update rows · 9 totals · 10 save the
+     *  pricing version.
      *
      * Rows are matched on the drawing element id, so pressing "generate" again
      * updates rows instead of duplicating them. Anything the user edited by hand
      * (price, waste, description, unit, material, inclusion) is preserved.
+     *
+     * Identical elements collapse into a single line with a summed quantity —
+     * "the same component with exactly the same dimensions and the same
+     * parameters should appear once". See mergeKey() for what "identical" means
+     * and lockedFromMerge() for the rows that always keep their own line.
+     *
+     * $options:
+     *   override_errors  bool    proceed although the drawing has errors
+     *   reason           string  why the user approved it (kept for the audit)
      */
-    public function generateItems(array $quote, int $userId): array
+    public function generateItems(array $quote, int $userId, array $options = []): array
     {
         $quoteId    = (int) $quote['id'];
         $drawingRow = $this->drawings->forQuote($quoteId);
-        $drawing    = self::decodeDrawing($drawingRow['data'] ?? null, $quote['unit_system']);
+        $unitSystem = QuoteCalculator::normalizeUnitSystem($quote['unit_system'] ?? null);
+        $drawing    = self::decodeDrawing($drawingRow['data'] ?? null, $unitSystem);
         $list       = $this->listForQuote($quote);
         if (!$list) {
-            return ['ok' => false, 'error' => 'no_price_list', 'issues' => []];
+            return ['ok' => false, 'error' => 'no_price_list', 'issues' => [], 'can_override' => false];
         }
 
         $rules     = QuoteCalculator::rules($list['rules'] ?? null);
         $catalog   = $this->pricing->catalog();
         $itemsById = $this->listItems->mapForList((int) $list['id']);
 
-        $issues = QuoteCalculator::validate($drawing, $itemsById, $catalog['geometry'], $catalog['unpriced'], $rules);
-        if (QuoteCalculator::hasErrors($issues)) {
-            return ['ok' => false, 'error' => 'invalid_drawing', 'issues' => $issues];
+        $issues     = QuoteCalculator::validate($drawing, $itemsById, $catalog['geometry'], $catalog['unpriced'], $rules);
+        $hasErrors  = QuoteCalculator::hasErrors($issues);
+        $hardErrors = QuoteCalculator::hasHardErrors($issues);
+
+        // Errors block the quantities by default. The user can deliberately
+        // approve them instead (an unclosed wall he knows about), except when
+        // there is nothing priceable in the drawing at all.
+        $asked = !empty($options['override_errors']);
+        // An approval already given for exactly this drawing still stands, so
+        // recalculating the very same drawing does not ask again. The moment the
+        // drawing changes (a new revision) it has to be approved afresh.
+        $standing      = $this->standingErrorOverride($quote, (int) ($drawingRow['revision'] ?? 0));
+        $overrideAsked = $asked || $standing;
+        if ($hasErrors && (!$overrideAsked || $hardErrors)) {
+            return [
+                'ok'           => false,
+                'error'        => 'invalid_drawing',
+                'issues'       => $issues,
+                'can_override' => !$hardErrors,
+            ];
         }
+        $overrideUsed = $hasErrors && $overrideAsked;
 
         $elements = array_values(array_filter($drawing['elements'] ?? [], 'is_array'));
         $roomNames = [];
@@ -503,15 +651,18 @@ class QuoteService
         $removed = 0;
         $seen    = [];
         $sort    = 0;
+        $skipped = [];
 
-        // 2–8
+        // 2–7 — one candidate line per element, not written yet
+        $candidates = [];
         foreach ($elements as $el) {
             $type = (string) ($el['type'] ?? '');
             if (in_array($type, $catalog['unpriced'], true)) {
                 continue;
             }
-            $uid = (string) ($el['id'] ?? '');
-            $row = $existing[$uid] ?? null;
+            $uid   = (string) ($el['id'] ?? '');
+            $row   = $existing[$uid] ?? null;
+            $label = $this->elementLabel($el, $catalog['types'], $quote['locale']);
 
             $edited = $row ? $this->editedFields($row) : [];
             $item   = $itemsById[(string) ($el['materialId'] ?? '')] ?? null;
@@ -520,6 +671,8 @@ class QuoteService
                 $item = $itemsById[(string) $row['price_list_item_id']];
             }
             if (!$item) {
+                // Only reachable with an approved override — report it, never skip in silence.
+                $skipped[] = ['element_id' => $uid, 'element_type' => $type, 'label' => $label, 'reason' => 'no_material'];
                 continue;
             }
 
@@ -528,32 +681,38 @@ class QuoteService
                 $edited = array_values(array_diff($edited, ['unit_price', 'waste_pct', 'min_price', 'unit', 'description']));
             }
 
-            $unit = in_array('unit', $edited, true) && $row ? (string) $row['unit'] : (string) $item['unit'];
-            $m    = QuoteCalculator::measure($el, $elements, $catalog['geometry']);
-            $q    = QuoteCalculator::quantity($m, $unit, (string) ($item['calc_basis'] ?? 'auto'), $rules);
-            if (!$q['ok'] && $unit !== $item['unit']) {
-                $unit = (string) $item['unit'];
+            // 5 — the unit of the quote's system, whichever system the catalogue
+            // item is priced in, so a metric quote never prints SF or LF.
+            $target = QuoteCalculator::unitForSystem((string) $item['unit'], $unitSystem);
+            $unit   = in_array('unit', $edited, true) && $row ? (string) $row['unit'] : $target;
+            $m      = QuoteCalculator::measure($el, $elements, $catalog['geometry']);
+            $q      = QuoteCalculator::quantity($m, $unit, (string) ($item['calc_basis'] ?? 'auto'), $rules);
+            if (!$q['ok'] && $unit !== $target) {
+                $unit   = $target;
                 $edited = array_values(array_diff($edited, ['unit']));
-                $q = QuoteCalculator::quantity($m, $unit, (string) ($item['calc_basis'] ?? 'auto'), $rules);
+                $q      = QuoteCalculator::quantity($m, $unit, (string) ($item['calc_basis'] ?? 'auto'), $rules);
             }
             if (!$q['ok']) {
+                $skipped[] = [
+                    'element_id'   => $uid,
+                    'element_type' => $type,
+                    'label'        => $label,
+                    'reason'       => 'unit_incompatible',
+                    'unit'         => strtoupper($unit),
+                ];
                 continue;
             }
-            $seen[$uid] = true;
 
             $fields = [
                 'quote_id'           => $quoteId,
                 'source'             => 'drawing',
                 'element_uid'        => $uid,
                 'element_type'       => $type,
-                'element_label'      => $this->elementLabel($el, $catalog['types'], $quote['locale']),
+                'element_label'      => $label,
                 'room_label'         => $roomNames[(string) ($el['room'] ?? '')] ?? null,
                 'price_list_item_id' => (int) $item['id'],
                 'name'               => $this->itemName($item, $quote['locale']),
                 'unit'               => $unit,
-                'geo_qty'            => $q['qty'],
-                'calc_breakdown'     => json_encode(QuoteCalculator::breakdown($m, $q, $unit)),
-                'sort_order'         => $sort++,
                 'deleted_at'         => null,
             ];
             if (!in_array('description', $edited, true)) {
@@ -566,7 +725,10 @@ class QuoteService
                 $fields['min_price'] = (float) $item['min_price'];
             }
             if (!in_array('unit_price', $edited, true)) {
-                $factor = $unit === $item['unit'] ? 1.0 : QuoteCalculator::unitFactor($item['unit']) / QuoteCalculator::unitFactor($unit);
+                // Price per the item's own unit → price per the unit of this quote.
+                $factor = $unit === strtoupper((string) $item['unit'])
+                    ? 1.0
+                    : QuoteCalculator::unitFactor($item['unit']) / QuoteCalculator::unitFactor($unit);
                 $fields['material_price']        = round((float) $item['material_price'] * $factor, 2);
                 $fields['labor_price']           = round((float) $item['labor_price'] * $factor, 2);
                 $fields['equipment_price']       = round((float) $item['equipment_price'] * $factor, 2);
@@ -575,18 +737,89 @@ class QuoteService
                 $fields['price_source']          = QuoteCalculator::priceSource($item, $rules, (string) $list['list_type']);
                 $fields['price_list_updated_at'] = $item['price_updated_at'];
             }
-            // The drawing changed under a manual quantity: flag it, never overwrite it.
-            if ($row && $row['qty_override'] !== null && abs((float) $row['geo_qty'] - $q['qty']) > 0.0001) {
-                $fields['override_conflict'] = 1;
-            }
             $fields['edited_fields'] = json_encode(array_values(array_unique($edited)));
 
             $merged = array_merge($row ?? ['discount_pct' => 0, 'include_in_quote' => 1, 'qty_override' => null], $fields);
-            $line   = QuoteCalculator::line($merged, $rules);
+            $locked = $this->lockedFromMerge($row);
+
+            $candidates[] = [
+                'uid'       => $uid,
+                'row'       => $row,
+                'locked'    => $locked,
+                'fields'    => $fields,
+                'merged'    => $merged,
+                'qty'       => (float) $q['qty'],
+                'si_qty'    => (float) $q['si_qty'],
+                'breakdown' => QuoteCalculator::breakdown($m, $q, $unit),
+                'key'       => $locked ? null : $this->mergeKey($el, $fields, $merged, $m, $q, $unit, (int) $item['id']),
+            ];
+        }
+
+        // 8 — collapse identical candidates, then write one row per group
+        $groups = [];
+        $order  = [];
+        foreach ($candidates as $i => $candidate) {
+            // A locked row is its own group: it is never merged with anything.
+            $key = $candidate['key'] ?? ('element:' . $candidate['uid']);
+            if (!isset($groups[$key])) {
+                $groups[$key] = [];
+                $order[]      = $key;
+            }
+            $groups[$key][] = $i;
+        }
+
+        foreach ($order as $key) {
+            $members = $groups[$key];
+            // Lead with an element that already owns a row, so an existing line
+            // is updated (keeping its uuid and its place) instead of recreated.
+            $lead = $members[0];
+            foreach ($members as $i) {
+                if ($candidates[$i]['row'] !== null) {
+                    $lead = $i;
+                    break;
+                }
+            }
+
+            $qty  = 0.0;
+            $si   = 0.0;
+            $uids = [];
+            foreach ($members as $i) {
+                $qty   += $candidates[$i]['qty'];
+                $si    += $candidates[$i]['si_qty'];
+                $uids[] = $candidates[$i]['uid'];
+            }
+            $count = count($members);
+            $uid   = $candidates[$lead]['uid'];
+            $row   = $candidates[$lead]['row'];
+
+            $fields                        = $candidates[$lead]['fields'];
+            $fields['geo_qty']             = round($qty, 4);
+            $fields['sort_order']          = $sort++;
+            $fields['merged_count']        = $count;
+            $fields['merged_element_uids'] = $count > 1 ? json_encode($uids) : null;
+
+            $breakdown                  = $candidates[$lead]['breakdown'];
+            $breakdown['si_qty']        = round($si, 4);
+            $breakdown['qty']           = round($qty, 4);
+            $breakdown['merged_count']  = $count;
+            if ($count > 1) {
+                $breakdown['merged_element_uids'] = $uids;
+                // A bare count, so the line reads the same in every language.
+                $fields['element_label'] = mb_substr(trim((string) $fields['element_label']), 0, 170) . ' × ' . $count;
+            }
+            $fields['calc_breakdown'] = json_encode($breakdown);
+
+            // The drawing changed under a manual quantity: flag it, never overwrite it.
+            if ($row && $row['qty_override'] !== null && abs((float) $row['geo_qty'] - $fields['geo_qty']) > 0.0001) {
+                $fields['override_conflict'] = 1;
+            }
+
+            $line                  = QuoteCalculator::line(array_merge($candidates[$lead]['merged'], $fields), $rules);
             $fields['qty_final']   = $line['qty_final'];
             $fields['line_total']  = $line['line_total'];
             $fields['min_applied'] = $line['min_applied'] ? 1 : 0;
 
+            $seen[$uid] = true;
             if ($row) {
                 $this->items->update((int) $row['id'], $fields);
                 $updated++;
@@ -599,6 +832,7 @@ class QuoteService
             }
         }
 
+        // Rows of elements that are gone — or that were merged into another line.
         foreach ($existing as $uid => $row) {
             if (!isset($seen[$uid])) {
                 $this->items->delete((int) $row['id']);
@@ -612,32 +846,167 @@ class QuoteService
             'items_generated_at'     => date('Y-m-d H:i:s'),
             'price_list_id'          => (int) $list['id'],
         ]);
+        $this->recordErrorOverride($quote, $overrideUsed, [
+            // A standing approval is not re-signed by whoever recalculates.
+            'fresh'    => $asked,
+            'reason'   => (string) ($options['reason'] ?? ''),
+            'user_id'  => $userId,
+            'revision' => (int) ($drawingRow['revision'] ?? 0),
+            'errors'   => QuoteCalculator::errorIssues($issues),
+            'skipped'  => $skipped,
+        ]);
         $this->touchRevision($quote);
         $totals = $this->recalcTotals($this->quotes->find($quoteId));
 
         $db->transComplete();
 
         return [
-            'ok'      => true,
-            'issues'  => $issues,
-            'summary' => [
+            'ok'       => true,
+            'issues'   => $issues,
+            'skipped'  => $skipped,
+            'override' => $overrideUsed,
+            'summary'  => [
                 'created'        => $created,
                 'updated'        => $updated,
                 'removed'        => $removed,
+                'merged'         => count($candidates) - count($order),
+                'skipped'        => count($skipped),
                 'missing_prices' => $totals['missing_count'],
                 'version'        => $version,
+                'overridden'     => $overrideUsed,
             ],
         ];
     }
 
     /**
+     * Whether the approval recorded on the quote was given for exactly the
+     * drawing that is about to be priced. A drawing that has been edited since
+     * must be approved again — the approval never carries over to new work.
+     */
+    private function standingErrorOverride(array $quote, int $revision): bool
+    {
+        if (empty($quote['errors_overridden_at'])) {
+            return false;
+        }
+        $meta = json_decode((string) ($quote['errors_override_meta'] ?? ''), true);
+        return is_array($meta) && (int) ($meta['drawing_revision'] ?? -1) === $revision;
+    }
+
+    /**
+     * A row the user has taken ownership of never merges into another line, and
+     * nothing merges into it: a manual quantity, a hand-edited field, a line
+     * excluded from the quote, a note written for the client or a pending
+     * override conflict must stay exactly where the user left it.
+     */
+    private function lockedFromMerge(?array $row): bool
+    {
+        if ($row === null) {
+            return false;
+        }
+        return $row['qty_override'] !== null
+            || $this->editedFields($row) !== []
+            || (int) ($row['override_conflict'] ?? 0) === 1
+            || (int) ($row['include_in_quote'] ?? 1) !== 1
+            || trim((string) ($row['client_note'] ?? '')) !== '';
+    }
+
+    /**
+     * Two drawing elements make the same bill-of-quantities line only when
+     * every part of this key matches: the catalogue item, the unit, the money
+     * and the percentages, the text the client reads (name, description, the
+     * element and room labels) and — to the fourth decimal of a metre — the
+     * measured geometry and the basis it was measured on.
+     */
+    private function mergeKey(array $el, array $fields, array $merged, array $measure, array $quantity, string $unit, int $itemId): string
+    {
+        $num = static fn($v) => number_format((float) $v, 4, '.', '');
+
+        return implode('|', [
+            'item:' . $itemId,
+            'unit:' . strtoupper($unit),
+            'price:' . $num($merged['unit_price'] ?? 0),
+            'waste:' . $num($merged['waste_pct'] ?? 0),
+            'discount:' . $num($merged['discount_pct'] ?? 0),
+            'min:' . $num($merged['min_price'] ?? 0),
+            'type:' . (string) ($fields['element_type'] ?? ''),
+            'label:' . (string) ($fields['element_label'] ?? ''),
+            'name:' . (string) ($fields['name'] ?? ''),
+            'room:' . (string) ($el['room'] ?? ''),
+            'roomLabel:' . (string) ($fields['room_label'] ?? ''),
+            'desc:' . md5((string) ($merged['description'] ?? '')),
+            'geometry:' . (string) ($measure['geometry'] ?? ''),
+            'basis:' . (string) ($quantity['basis'] ?? ''),
+            'length:' . $num($measure['length'] ?? 0),
+            'height:' . $num($measure['height'] ?? 0),
+            'width:' . $num($measure['width'] ?? 0),
+            'thickness:' . $num($measure['thickness'] ?? 0),
+            'gross:' . $num($measure['gross_area'] ?? 0),
+            'openings:' . $num($measure['openings_area'] ?? 0),
+            'net:' . $num($measure['net_area'] ?? 0),
+            'perimeter:' . $num($measure['perimeter'] ?? 0),
+            'count:' . $num($measure['count'] ?? 0),
+        ]);
+    }
+
+    /**
+     * Record — or clear — the manual approval of a drawing that has errors.
+     *
+     * Written in the spirit of `finalized_with_missing_prices`: the quote itself
+     * carries who approved what, when, why, which errors were standing and which
+     * elements could not be measured. The flag is dropped again as soon as the
+     * quantities are calculated from a drawing that no longer has errors, so it
+     * always describes the quote as it is now.
+     */
+    private function recordErrorOverride(array $quote, bool $used, array $meta): void
+    {
+        $quoteId = (int) $quote['id'];
+        if ($used && empty($meta['fresh']) && !empty($quote['errors_overridden_at'])) {
+            return; // the approval on record still describes this drawing
+        }
+        if (!$used) {
+            if (!empty($quote['errors_overridden_at'])) {
+                $this->quotes->update($quoteId, [
+                    'errors_overridden_at'   => null,
+                    'errors_overridden_by'   => null,
+                    'errors_override_reason' => null,
+                    'errors_override_meta'   => null,
+                ]);
+            }
+            return;
+        }
+
+        $userRow = (new UsersModel())->find((int) $meta['user_id']) ?? [];
+        $reason  = $this->cleanText($meta['reason'] ?? '', 1000);
+        $this->quotes->update($quoteId, [
+            'errors_overridden_at'   => date('Y-m-d H:i:s'),
+            'errors_overridden_by'   => (int) $meta['user_id'],
+            'errors_override_reason' => $reason !== '' ? $reason : null,
+            'errors_override_meta'   => json_encode([
+                'at'               => date('c'),
+                'user_id'          => (int) $meta['user_id'],
+                'user_name'        => trim(($userRow['first_name'] ?? '') . ' ' . ($userRow['last_name'] ?? '')),
+                'drawing_revision' => (int) $meta['revision'],
+                'reason'           => $reason,
+                'errors'           => $meta['errors'],
+                'skipped'          => $meta['skipped'],
+            ]),
+        ]);
+    }
+
+    /**
      * Add a manual line (standard quotes, labor, equipment…).
+     *
+     * Manual lines are never merged with anything: the user typed them, so two
+     * identical ones are two deliberate lines. A unit taken from the price list
+     * follows the quote's unit system, like a line generated from the drawing;
+     * a unit the user typed is used exactly as typed.
      */
     public function addManualItem(array $quote, array $data): array
     {
-        $list  = $this->listForQuote($quote);
-        $rules = QuoteCalculator::rules($list['rules'] ?? null);
-        $item  = null;
+        $list       = $this->listForQuote($quote);
+        $rules      = QuoteCalculator::rules($list['rules'] ?? null);
+        $unitSystem = QuoteCalculator::normalizeUnitSystem($quote['unit_system'] ?? null);
+        $item       = null;
         if (!empty($data['price_list_item_id']) && $list) {
             $candidate = $this->listItems->find((int) $data['price_list_item_id']);
             if ($candidate && (int) $candidate['price_list_id'] === (int) $list['id']) {
@@ -645,10 +1014,18 @@ class QuoteService
             }
         }
 
-        $unit = strtoupper((string) ($data['unit'] ?? ($item['unit'] ?? 'EA')));
+        $typed = isset($data['unit']) && trim((string) $data['unit']) !== '';
+        $unit  = strtoupper((string) ($data['unit'] ?? ($item['unit'] ?? 'EA')));
         if (!isset(QuoteCalculator::UNITS[$unit])) {
-            $unit = 'EA';
+            $unit  = 'EA';
+            $typed = true;
         }
+        if (!$typed) {
+            $unit = QuoteCalculator::unitForSystem($unit, $unitSystem);
+        }
+        $priceFactor = ($item && $unit !== strtoupper((string) $item['unit']))
+            ? QuoteCalculator::unitFactor($item['unit']) / QuoteCalculator::unitFactor($unit)
+            : 1.0;
 
         $row = [
             'uuid'               => Uuid::uuid4()->toString(),
@@ -673,11 +1050,11 @@ class QuoteService
             $row['price_source']  = 'manual';
             $row['edited_fields'] = json_encode(['unit_price']);
         } elseif ($item) {
-            $row['material_price']        = (float) $item['material_price'];
-            $row['labor_price']           = (float) $item['labor_price'];
-            $row['equipment_price']       = (float) $item['equipment_price'];
+            $row['material_price']        = round((float) $item['material_price'] * $priceFactor, 2);
+            $row['labor_price']           = round((float) $item['labor_price'] * $priceFactor, 2);
+            $row['equipment_price']       = round((float) $item['equipment_price'] * $priceFactor, 2);
             $row['margin_pct']            = (float) $item['margin_pct'];
-            $row['unit_price']            = round(QuoteCalculator::salePrice($item), 2);
+            $row['unit_price']            = round(QuoteCalculator::salePrice($item) * $priceFactor, 2);
             $row['price_source']          = QuoteCalculator::priceSource($item, $rules, (string) ($list['list_type'] ?? 'standard'));
             $row['price_list_updated_at'] = $item['price_updated_at'];
         } else {
@@ -866,20 +1243,25 @@ class QuoteService
             return ['ok' => false, 'error' => 'material_wrong_element'];
         }
 
-        $rules  = QuoteCalculator::rules($list['rules'] ?? null);
+        $rules      = QuoteCalculator::rules($list['rules'] ?? null);
+        $unitSystem = QuoteCalculator::normalizeUnitSystem($quote['unit_system'] ?? null);
+        $unit       = QuoteCalculator::unitForSystem((string) $item['unit'], $unitSystem);
+        $factor     = $unit === strtoupper((string) $item['unit'])
+            ? 1.0
+            : QuoteCalculator::unitFactor($item['unit']) / QuoteCalculator::unitFactor($unit);
         $edited = array_values(array_diff($this->editedFields($row), ['unit_price', 'waste_pct', 'min_price', 'unit', 'description', 'material']));
         $update = [
             'price_list_item_id'    => (int) $item['id'],
             'name'                  => $this->itemName($item, $quote['locale']),
             'description'           => $item['description'],
-            'unit'                  => $item['unit'],
+            'unit'                  => $unit,
             'waste_pct'             => (float) $item['waste_pct'],
             'min_price'             => (float) $item['min_price'],
-            'material_price'        => (float) $item['material_price'],
-            'labor_price'           => (float) $item['labor_price'],
-            'equipment_price'       => (float) $item['equipment_price'],
+            'material_price'        => round((float) $item['material_price'] * $factor, 2),
+            'labor_price'           => round((float) $item['labor_price'] * $factor, 2),
+            'equipment_price'       => round((float) $item['equipment_price'] * $factor, 2),
             'margin_pct'            => (float) $item['margin_pct'],
-            'unit_price'            => round(QuoteCalculator::salePrice($item), 2),
+            'unit_price'            => round(QuoteCalculator::salePrice($item) * $factor, 2),
             'price_source'          => QuoteCalculator::priceSource($item, $rules, (string) $list['list_type']),
             'price_list_updated_at' => $item['price_updated_at'],
         ];
@@ -888,26 +1270,46 @@ class QuoteService
             $drawingRow = $this->drawings->forQuote((int) $quote['id']);
             $drawing    = self::decodeDrawing($drawingRow['data'] ?? null, $quote['unit_system']);
             $catalog    = $this->pricing->catalog();
-            $element    = null;
+            // A merged line stands for several identical elements: the material
+            // has to change on all of them, or the line would split in two on the
+            // next calculation.
+            $uids     = $this->mergedUids($row);
+            $measured = [];
             foreach ($drawing['elements'] as $i => $el) {
-                if ((string) ($el['id'] ?? '') === (string) $row['element_uid']) {
-                    $element = $el;
+                if (in_array((string) ($el['id'] ?? ''), $uids, true)) {
+                    $measured[] = $el;
                     if ($updateDrawing) {
                         $drawing['elements'][$i]['materialId'] = (int) $item['id'];
                     }
                 }
             }
-            if (!$element) {
+            if ($measured === []) {
                 return ['ok' => false, 'error' => 'element_not_found'];
             }
 
-            $m = QuoteCalculator::measure($element, $drawing['elements'], $catalog['geometry']);
-            $q = QuoteCalculator::quantity($m, (string) $item['unit'], (string) ($item['calc_basis'] ?? 'auto'), $rules);
-            if (!$q['ok']) {
-                return ['ok' => false, 'error' => 'unit_incompatible'];
+            $qty = 0.0;
+            $si  = 0.0;
+            $m   = null;
+            $q   = null;
+            foreach ($measured as $el) {
+                $m = QuoteCalculator::measure($el, $drawing['elements'], $catalog['geometry']);
+                $q = QuoteCalculator::quantity($m, $unit, (string) ($item['calc_basis'] ?? 'auto'), $rules);
+                if (!$q['ok']) {
+                    return ['ok' => false, 'error' => 'unit_incompatible'];
+                }
+                $qty += (float) $q['qty'];
+                $si  += (float) $q['si_qty'];
             }
-            $update['geo_qty']        = $q['qty'];
-            $update['calc_breakdown'] = json_encode(QuoteCalculator::breakdown($m, $q, (string) $item['unit']));
+
+            $breakdown                 = QuoteCalculator::breakdown($m, $q, $unit);
+            $breakdown['si_qty']       = round($si, 4);
+            $breakdown['qty']          = round($qty, 4);
+            $breakdown['merged_count'] = count($measured);
+            if (count($measured) > 1) {
+                $breakdown['merged_element_uids'] = $uids;
+            }
+            $update['geo_qty']        = round($qty, 4);
+            $update['calc_breakdown'] = json_encode($breakdown);
             if ($row['qty_override'] !== null) {
                 $update['override_conflict'] = 1;
             }
@@ -1023,9 +1425,15 @@ class QuoteService
         $fresh  = $this->quotes->find((int) $quote['id']);
         $result = ['unmatched_materials' => $unmatched, 'regenerated' => false, 'issues' => []];
         if ($this->items->where('quote_id', (int) $quote['id'])->where('source', 'drawing')->countAllResults() > 0) {
-            $gen = $this->generateItems($fresh, $userId);
+            // A drawing the user already approved by hand stays approved: changing
+            // the price list is not a new decision about its errors.
+            $gen = $this->generateItems($fresh, $userId, [
+                'override_errors' => !empty($fresh['errors_overridden_at']),
+                'reason'          => (string) ($fresh['errors_override_reason'] ?? ''),
+            ]);
             $result['regenerated'] = $gen['ok'];
             $result['issues']      = $gen['issues'] ?? [];
+            $result['skipped']     = $gen['skipped'] ?? [];
         } else {
             $this->recalcTotals($fresh);
         }
@@ -1148,6 +1556,16 @@ class QuoteService
         $out['finalized_with_missing_prices'] = (int) $q['finalized_with_missing_prices'] === 1;
         $out['number_display']                = '#' . $q['quote_number'];
         $out['is_signed']                     = !empty($q['signed_at']);
+        $out['unit_system']                   = QuoteCalculator::normalizeUnitSystem($q['unit_system'] ?? null);
+        // The manual approval of a drawing that still has errors, so every screen
+        // (and anyone auditing the quote later) can see it was a conscious choice.
+        $out['errors_overridden']       = !empty($q['errors_overridden_at']);
+        $out['errors_override_meta']    = !empty($q['errors_override_meta'])
+            ? json_decode((string) $q['errors_override_meta'], true)
+            : null;
+        $out['errors_overridden_by']    = isset($q['errors_overridden_by']) && $q['errors_overridden_by'] !== null
+            ? (int) $q['errors_overridden_by']
+            : null;
         unset($out['signed_ip']);
         return $out;
     }
@@ -1169,6 +1587,9 @@ class QuoteService
         $out['override_meta']     = $row['override_meta'] ? json_decode($row['override_meta'], true) : null;
         $out['edited_fields']     = $this->editedFields($row);
         $out['unit_locked']       = $row['source'] === 'drawing';
+        // How many identical drawing elements this one line stands for.
+        $out['merged_count']        = max(1, (int) ($row['merged_count'] ?? 1));
+        $out['merged_element_uids'] = $out['merged_count'] > 1 ? $this->mergedUids($row) : [];
         return $out;
     }
 
@@ -1193,6 +1614,23 @@ class QuoteService
     {
         $decoded = json_decode((string) ($row['edited_fields'] ?? '[]'), true);
         return is_array($decoded) ? array_values(array_filter($decoded, 'is_string')) : [];
+    }
+
+    /**
+     * Every drawing element a row stands for: the elements that were merged into
+     * it, or just its own element when nothing was merged.
+     *
+     * @return string[]
+     */
+    public function mergedUids(array $row): array
+    {
+        $decoded = json_decode((string) ($row['merged_element_uids'] ?? ''), true);
+        $uids    = is_array($decoded) ? array_values(array_filter(array_map('strval', $decoded), static fn($v) => $v !== '')) : [];
+        $own     = (string) ($row['element_uid'] ?? '');
+        if ($own !== '' && !in_array($own, $uids, true)) {
+            array_unshift($uids, $own);
+        }
+        return $uids;
     }
 
     public function itemName(array $item, ?string $locale): string

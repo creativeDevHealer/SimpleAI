@@ -30,12 +30,28 @@
                 <h2>{{ $t('quotes.plan.pages', { n: pages.length }) }}</h2>
                 <small>{{ $t('quotes.plan.pickPages', { max: MAX_PAGES }) }}</small>
             </div>
+            <p v-if="pages.length" class="qp-pages-hint">
+                <v-icon size="15">mdi-gesture-tap</v-icon>{{ $t('quotes.plan.tapToOpen') }}
+            </p>
             <div class="qp-pages">
-                <button v-for="page in pages" :key="page.uuid" type="button" class="qp-page" :class="{ 'qp-page--on': selected.has(page.uuid) }" @click="toggle(page.uuid)">
-                    <img :src="page.url" alt="" />
+                <div v-for="page in pages" :key="page.uuid" class="qp-page" :class="{ 'qp-page--on': selected.has(page.uuid) }">
+                    <button type="button" class="qp-page-open" :aria-label="$t('quotes.plan.open', { n: page.meta?.page || '' })"
+                        @click="openPage(page)">
+                        <img :src="thumbFor(page).url" alt="" :class="{ 'qp-page-img--crop': !!cropFor(page.uuid) }" />
+                        <span class="qp-page-zoom"><v-icon size="16" color="white">mdi-magnify-plus-outline</v-icon></span>
+                    </button>
                     <span class="qp-page-no">{{ page.meta?.page || '' }}</span>
-                    <v-icon v-if="selected.has(page.uuid)" class="qp-page-check" color="primary">mdi-check-circle</v-icon>
-                </button>
+                    <span v-if="cropFor(page.uuid)" class="qp-page-tag">
+                        <v-icon size="12" color="white">mdi-crop</v-icon>{{ $t('quotes.plan.cropped') }}
+                    </span>
+                    <button type="button" class="qp-page-tick"
+                        :aria-label="selected.has(page.uuid) ? $t('quotes.plan.included') : $t('quotes.plan.include')"
+                        @click="toggle(page.uuid)">
+                        <v-icon :color="selected.has(page.uuid) ? 'primary' : '#94a3b8'">
+                            {{ selected.has(page.uuid) ? 'mdi-check-circle' : 'mdi-checkbox-blank-circle-outline' }}
+                        </v-icon>
+                    </button>
+                </div>
             </div>
 
             <v-textarea v-if="pages.length" v-model="description" rows="3" auto-grow variant="outlined" hide-details class="mt-3"
@@ -49,6 +65,10 @@
             </div>
             <p v-if="busy === 'ai'" class="qp-note">{{ $t('quotes.scan.analysing') }}</p>
         </section>
+
+        <PlanPageViewer v-model="viewerOpen" :page="viewerPage" :crop="viewerCrop?.rect || null"
+            :selected="!!viewerPage && selected.has(viewerPage.uuid)" :busy="busy === 'crop'"
+            @apply="applyCrop" @clear="clearCrop" @toggle-select="viewerPage && toggle(viewerPage.uuid)" />
 
         <QuoteBottomNav v-if="store.quote" :quote-uuid="uuid" active="drawing" :bottom-inset="bottomInset"
             :missing-count="store.liveTotals.missing_count" :out-of-date="store.drawingOutOfDate" />
@@ -64,14 +84,25 @@ import { useSnackbar } from '@/composables/useSnackbar'
 import { useOnline } from '@/composables/useOnline'
 import { compressToBlob, pickFile } from '@/utils/mediaCapture'
 import QuoteBottomNav from '@/components/quotes/QuoteBottomNav.vue'
+import PlanPageViewer from '@/components/quotes/PlanPageViewer.vue'
 
 /**
  * Quote from an architect's PDF plan: upload the plan, pick the pages, and the
  * AI reads the rooms and dimensions straight into the drawing.
+ *
+ * A page can be opened full-screen to read it, and one region of it can be
+ * marked instead of the whole sheet. The region is cut out of the page image the
+ * server rasterised at 150 DPI — never the thumbnail — and stored as its own
+ * image, so the AI is sent exactly what the user framed.
  */
 defineProps({ bottomInset: { type: Number, default: 0 } })
 
 const MAX_PAGES = 12
+/** Longest side of a cropped region; keeps the upload inside the server's limit. */
+const CROP_MAX_PX = 3000
+/** Marks an attachment as the cropped region of a plan page. */
+const CROP_STEP = 'plan_crop'
+
 const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
@@ -85,10 +116,38 @@ const busy = ref(null)
 const description = ref('')
 const conversionUnavailable = ref(false)
 const selected = reactive(new Set())
+const viewerOpen = ref(false)
+const viewerUuid = ref(null)
 
 const plan = computed(() => [...store.attachments].reverse().find((a) => a.kind === 'plan_pdf') || null)
 const pages = computed(() => store.attachments.filter((a) =>
     (a.kind === 'plan_page' && (!plan.value || a.meta?.source === plan.value.uuid)) || (a.kind === 'photo' && a.meta?.step === 'plan')))
+
+/**
+ * Cropped regions, by the page they came from. The backend only keeps `step` and
+ * `label` on an uploaded image, so the label carries the page it belongs to and
+ * the region as fractions of that page: "<page uuid>:x,y,w,h".
+ */
+const crops = computed(() => {
+    const map = new Map()
+    for (const a of store.attachments) {
+        if (a.kind !== 'photo' || a.meta?.step !== CROP_STEP) continue
+        const parts = /^([0-9a-fA-F-]{36}):([\d.]+),([\d.]+),([\d.]+),([\d.]+)$/.exec(String(a.meta?.label || ''))
+        if (parts) map.set(parts[1], { attachment: a, rect: { x: +parts[2], y: +parts[3], w: +parts[4], h: +parts[5] } })
+    }
+    return map
+})
+
+const cropFor = (pageUuid) => crops.value.get(pageUuid) || null
+const thumbFor = (page) => cropFor(page.uuid)?.attachment || page
+
+const viewerPage = computed(() => pages.value.find((p) => p.uuid === viewerUuid.value) || null)
+const viewerCrop = computed(() => (viewerPage.value ? cropFor(viewerPage.value.uuid) : null))
+
+function openPage(page) {
+    viewerUuid.value = page.uuid
+    viewerOpen.value = true
+}
 
 function toggle(id) {
     if (selected.has(id)) selected.delete(id)
@@ -101,13 +160,111 @@ function selectFirst() {
     pages.value.slice(0, MAX_PAGES).forEach((p) => selected.add(p.uuid))
 }
 
+// ── Cropping ────────────────────────────────────────────────────────────────
+
+/**
+ * Load an image in a way a canvas may read back. Anonymous CORS comes first so
+ * the pixels stay readable when the app and the files are on different origins
+ * (the native app, a dev server); a server without the header would refuse that
+ * request, so fall back to a plain load — the page still displays, and the crop
+ * reports itself as unavailable instead of failing silently.
+ */
+function loadImage(url) {
+    return new Promise((resolve, reject) => {
+        const attempt = (anonymous) => {
+            const img = new Image()
+            if (anonymous) img.crossOrigin = 'anonymous'
+            img.onload = () => resolve(img)
+            img.onerror = () => (anonymous ? attempt(false) : reject(new Error('crop_failed')))
+            img.src = url
+        }
+        attempt(true)
+    })
+}
+
+/** Cut `rect` (fractions of the page) out of the full-resolution page image. */
+async function cropToBlob(url, rect) {
+    const img = await loadImage(url)
+    const nw = img.naturalWidth
+    const nh = img.naturalHeight
+    const sx = Math.min(nw - 1, Math.max(0, Math.round(rect.x * nw)))
+    const sy = Math.min(nh - 1, Math.max(0, Math.round(rect.y * nh)))
+    const sw = Math.max(1, Math.min(nw - sx, Math.round(rect.w * nw)))
+    const sh = Math.max(1, Math.min(nh - sy, Math.round(rect.h * nh)))
+    // Never scale up: the region keeps the pixels the server rasterised.
+    const k = Math.min(1, CROP_MAX_PX / Math.max(sw, sh))
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.max(1, Math.round(sw * k))
+    canvas.height = Math.max(1, Math.round(sh * k))
+    const ctx = canvas.getContext('2d')
+    ctx.imageSmoothingQuality = 'high'
+    ctx.fillStyle = '#fff'
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height)
+    let blob
+    try {
+        blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.92))
+    } catch {
+        // The image came from another origin without CORS, so the canvas is tainted.
+        throw new Error('crop_blocked')
+    }
+    if (!blob) throw new Error('crop_failed')
+    return blob
+}
+
+async function applyCrop(rect) {
+    const page = viewerPage.value
+    if (!page) return
+    busy.value = 'crop'
+    try {
+        const blob = await cropToBlob(page.url, rect)
+        const previous = cropFor(page.uuid)
+        const label = `${page.uuid}:${[rect.x, rect.y, rect.w, rect.h].join(',')}`
+        const res = await store.uploadAttachment(blob, 'photo', { step: CROP_STEP, label }, `plan-page-${page.meta?.page || 1}-crop.jpg`)
+        if (!res.ok) {
+            showSnackbar(res.message || t('quotes.plan.cropFailed'), 'error')
+            return
+        }
+        if (previous) await store.deleteAttachment(previous.attachment.uuid)
+        if (!selected.has(page.uuid)) toggle(page.uuid)
+        showSnackbar(t('quotes.plan.cropApplied'), 'success')
+        viewerOpen.value = false
+    } catch (e) {
+        showSnackbar(t(e?.message === 'crop_blocked' ? 'quotes.plan.cropUnavailable' : 'quotes.plan.cropFailed'), 'error')
+    } finally {
+        busy.value = null
+    }
+}
+
+/** Drop the region and go back to sending the whole page. */
+async function clearCrop() {
+    const current = viewerCrop.value
+    if (!current) return
+    busy.value = 'crop'
+    const res = await store.deleteAttachment(current.attachment.uuid)
+    busy.value = null
+    showSnackbar(t(res.ok ? 'quotes.plan.cropCleared' : 'quotes.plan.cropFailed'), res.ok ? 'info' : 'error')
+}
+
+/** Regions belong to the pages they were cut from, so they go when those do. */
+async function dropCrops() {
+    // Read the map once: each delete rebuilds it, but this snapshot is left alone.
+    const current = crops.value.values()
+    for (const { attachment } of current) await store.deleteAttachment(attachment.uuid)
+}
+
+// ── Plan upload ─────────────────────────────────────────────────────────────
+
 async function upload(file) {
     if (!file) return
     if (file.type !== 'application/pdf') return showSnackbar(t('quotes.plan.pdfOnly'), 'error')
     busy.value = 'upload'
     conversionUnavailable.value = false
     try {
-        if (plan.value) await store.deleteAttachment(plan.value.uuid)
+        if (plan.value) {
+            await dropCrops()
+            await store.deleteAttachment(plan.value.uuid)
+        }
         const up = await store.uploadAttachment(file, 'plan_pdf', null, file.name)
         if (!up.ok) return showSnackbar(up.message || t('quotes.scan.uploadFailed'), 'error')
         const conv = await store.planPages(up.attachment.uuid)
@@ -137,13 +294,17 @@ async function pickImages() {
 }
 
 async function removePlan() {
+    viewerOpen.value = false
+    await dropCrops()
     await store.deleteAttachment(plan.value.uuid)
     selected.clear()
 }
 
 async function analyse() {
     busy.value = 'ai'
-    const result = await store.aiTakeoff({ source: 'plan', space_mode: 'full', description: description.value, attachment_uuids: [...selected] })
+    // A page with a marked region is sent as that region instead of the whole sheet.
+    const attachment_uuids = [...selected].map((id) => cropFor(id)?.attachment.uuid || id)
+    const result = await store.aiTakeoff({ source: 'plan', space_mode: 'full', description: description.value, attachment_uuids })
     busy.value = null
     if (!result.ok) {
         const key = { ai_not_configured: 'quotes.scan.aiNotConfigured', ai_no_rooms: 'quotes.plan.noRooms' }[result.code]
@@ -249,6 +410,15 @@ onBeforeUnmount(() => setBackButton?.(false, null))
     color: #6b7280;
 }
 
+.qp-pages-hint {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin: 0 0 8px;
+    font-size: 12.5px;
+    color: #6b7280;
+}
+
 .qp-pages {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
@@ -257,19 +427,33 @@ onBeforeUnmount(() => setBackButton?.(false, null))
 
 .qp-page {
     position: relative;
-    padding: 0;
     border: 2px solid #e5e7eb;
     border-radius: 10px;
     overflow: hidden;
     background: #fff;
     aspect-ratio: 3 / 4;
-    cursor: pointer;
 }
 
-.qp-page img {
+.qp-page-open {
+    display: block;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: zoom-in;
+}
+
+.qp-page-open img {
     width: 100%;
     height: 100%;
     object-fit: cover;
+}
+
+/* A region is not page-shaped, so show all of it rather than filling the tile. */
+.qp-page-img--crop {
+    object-fit: contain !important;
+    background: #f1f5f9;
 }
 
 .qp-page--on {
@@ -285,12 +469,53 @@ onBeforeUnmount(() => setBackButton?.(false, null))
     background: rgba(0, 0, 0, 0.6);
     color: #fff;
     font-size: 11px;
+    pointer-events: none;
 }
 
-.qp-page-check {
+.qp-page-tag {
+    position: absolute;
+    bottom: 4px;
+    inset-inline-end: 4px;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 0 6px;
+    border-radius: 6px;
+    background: #f59e0b;
+    color: #fff;
+    font-size: 10.5px;
+    font-weight: 700;
+    pointer-events: none;
+}
+
+.qp-page-zoom {
     position: absolute;
     top: 4px;
-    inset-inline-end: 4px;
+    inset-inline-start: 4px;
+    display: inline-flex;
+    padding: 2px;
+    border-radius: 6px;
+    background: rgba(0, 0, 0, 0.45);
+    pointer-events: none;
+}
+
+.qp-page-tick {
+    position: absolute;
+    top: 0;
+    inset-inline-end: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+}
+
+.qp-page-tick .v-icon {
     background: #fff;
     border-radius: 50%;
 }

@@ -80,10 +80,12 @@
                 </div>
                 <div class="form-group">
                     <label class="field-label">{{ $t('quotes.details.units') }}</label>
-                    <v-btn-toggle v-model="form.unit_system" mandatory density="comfortable" color="primary" class="toggle" @update:model-value="changed('unit_system')">
+                    <v-btn-toggle v-model="form.unit_system" mandatory density="comfortable" color="primary" class="toggle"
+                        :disabled="switchingUnits" @update:model-value="unitsChanged">
                         <v-btn value="imperial">{{ $t('quotes.details.imperial') }}</v-btn>
                         <v-btn value="metric">{{ $t('quotes.details.metric') }}</v-btn>
                     </v-btn-toggle>
+                    <p class="field-hint">{{ $t('quotes.details.unitsHint') }}</p>
                 </div>
             </div>
             <div class="form-group">
@@ -110,6 +112,7 @@ import { Camera, CameraResultType, CameraSource, CameraDirection } from '@capaci
 import { useQuoteStore } from '@/stores/quote'
 import { useSnackbar } from '@/composables/useSnackbar'
 import { compressImage } from '@/utils/imageCompression'
+import { DEFAULT_UNIT_SYSTEM, normalizeUnitSystem } from '@/utils/quoteUnits'
 import { getImgUrl } from '@/utils/urlHelper'
 import RecipientFields from '@/components/quotes/RecipientFields.vue'
 import SaveStatus from '@/components/quotes/SaveStatus.vue'
@@ -139,11 +142,12 @@ const typeIcon = computed(() => ({ standard: 'mdi-file-document-edit-outline', d
 const today = () => new Date().toISOString().slice(0, 10)
 const form = reactive(Object.fromEntries(FIELDS.map((f) => [f, ''])))
 form.locale = 'en'
-form.unit_system = 'imperial'
+form.unit_system = DEFAULT_UNIT_SYSTEM
 form.visit_date = today()
 form.quote_date = today()
 
 const busy = ref(false)
+const switchingUnits = ref(false)
 const fileInput = ref(null)
 const field = { variant: 'outlined', density: 'comfortable', hideDetails: true, class: 'custom-field' }
 
@@ -153,6 +157,31 @@ const imageSrc = (v) => (String(v).startsWith('data:') ? v : getImgUrl(v))
 const changed = (key) => {
     if (!isEdit.value || !store.quote) return
     store.updateHeader({ [key]: form[key] === '' ? null : form[key] })
+}
+
+/**
+ * Units are one setting for the whole project: the quote row owns it, and the
+ * store pushes it through the drawing and every line that was already priced
+ * (quantity and unit price convert together, so no total moves). The drawing's
+ * geometry is kept in metres, so nothing in it is converted or reinterpreted.
+ */
+async function unitsChanged() {
+    const next = normalizeUnitSystem(form.unit_system)
+    form.unit_system = next
+    if (!isEdit.value || !store.quote) return
+    switchingUnits.value = true
+    try {
+        const result = await store.setUnitSystem(next)
+        if (!result.changed) return
+        showSnackbar(
+            result.ok
+                ? t('quotes.details.unitsChanged', { units: t(`quotes.details.${next}`) })
+                : t('quotes.savedOffline'),
+            result.ok ? 'success' : 'info',
+        )
+    } finally {
+        switchingUnits.value = false
+    }
 }
 
 const setImage = (value) => {
@@ -231,7 +260,7 @@ onMounted(async () => {
     }
     for (const f of FIELDS) form[f] = store.quote[f] ?? ''
     form.locale = store.quote.locale || 'en'
-    form.unit_system = store.quote.unit_system || 'imperial'
+    form.unit_system = normalizeUnitSystem(store.quote.unit_system)
 })
 
 onBeforeRouteLeave(async () => {
@@ -323,6 +352,12 @@ onBeforeUnmount(() => setBackButton?.(false, null))
 
 .required {
     color: #dc3545;
+}
+
+.field-hint {
+    margin: 6px 0 0;
+    font-size: 12.5px;
+    color: #6b7280;
 }
 
 .custom-field :deep(.v-field) {

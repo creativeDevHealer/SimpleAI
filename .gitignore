@@ -77,6 +77,9 @@ app/Config/gmail-token.json
 # Atomic-write leftovers from editing tools (file.php.tmp.1234.abcdef).
 # They are stale copies of real source files and must never be committed.
 *.tmp.[0-9]*.*
+
+# Hand-made backups of source files; the real file is the one that counts.
+*.bak
 .vagrant
 Vagrantfile
 

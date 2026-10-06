@@ -55,7 +55,9 @@ export const QuoteApi = {
   // PNG of the drawing, used as the appendix of the quote PDF.
   saveDrawingSnapshot: (uuid, image) => post(`${q(uuid)}/drawing/snapshot`, { image }),
 
-  generateItems: (uuid) => post(`${q(uuid)}/items/generate`),
+  // `options` carries the deliberate approval of a drawing that still has
+  // errors: { override_errors, reason }.
+  generateItems: (uuid, options = {}) => post(`${q(uuid)}/items/generate`, options),
   addItem: (uuid, data) => post(`${q(uuid)}/items`, data),
   updateItem: (uuid, itemUuid, data) => put(`${q(uuid)}/items/${encodeURIComponent(itemUuid)}`, data),
   deleteItem: (uuid, itemUuid) => del(`${q(uuid)}/items/${encodeURIComponent(itemUuid)}`),

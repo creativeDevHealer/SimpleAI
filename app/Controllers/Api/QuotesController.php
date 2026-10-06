@@ -253,26 +253,56 @@ class QuotesController extends BaseApiController
     // Bill of quantities (screen 3.2)
     // =========================================================================
 
-    /** POST /api/quotes/{uuid}/items/generate */
+    /**
+     * POST /api/quotes/{uuid}/items/generate  { override_errors?, reason? }
+     *
+     * `override_errors` is the client's deliberate "produce the quote anyway":
+     * the user was shown the errors and chose to approve them (a wall that does
+     * not close, a size he will fill in later). It is never the default — the
+     * app only sends it after the warning dialog — it needs the manager
+     * permission that already covers overriding measured quantities, and it is
+     * recorded on the quote so it can be audited afterwards.
+     */
     public function generateItems($uuid)
     {
         [$user, $quote, $error] = $this->authorizeQuote($uuid, Permissions::EDIT_REPORTS);
         if ($error) return $error;
 
-        $result = $this->quotes->generateItems($quote, (int) $user->user_id);
+        $data     = $this->input();
+        $override = !empty($data['override_errors']);
+        if ($override && !$this->userHasPermission($user, Permissions::APPROVE_QUOTES)) {
+            return $this->respond([
+                'status'     => false,
+                'message'    => 'Only a manager can approve a drawing that still has errors',
+                'error_code' => 'errors_override_requires_manager',
+            ], 403);
+        }
+
+        $result = $this->quotes->generateItems($quote, (int) $user->user_id, [
+            'override_errors' => $override,
+            'reason'          => (string) ($data['reason'] ?? ''),
+        ]);
         if (!$result['ok']) {
             return $this->respond([
                 'status'     => false,
                 'message'    => $result['error'] === 'no_price_list' ? 'No price list is available' : 'The drawing is not complete yet',
                 'error_code' => $result['error'],
-                'data'       => ['issues' => $result['issues']],
+                'data'       => [
+                    'issues'       => $result['issues'],
+                    // Whether the user may approve these errors and continue.
+                    'can_override' => !empty($result['can_override']),
+                    'can_approve'  => $this->userHasPermission($user, Permissions::APPROVE_QUOTES),
+                ],
             ], 422);
         }
 
         $fresh = $this->quoteModel->find((int) $quote['id']);
         return $this->respondSuccess(array_merge($this->full($fresh, $user), [
-            'summary' => $result['summary'],
-            'issues'  => $result['issues'],
+            'summary'  => $result['summary'],
+            'issues'   => $result['issues'],
+            // Elements that genuinely could not be measured: reported, not dropped in silence.
+            'skipped'  => $result['skipped'],
+            'override' => $result['override'],
         ]), 'Quantities calculated');
     }
 

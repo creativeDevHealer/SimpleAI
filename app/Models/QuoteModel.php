@@ -61,6 +61,11 @@ class QuoteModel extends Model
         'finalized_at',
         'finalized_by',
         'finalized_with_missing_prices',
+        // Manual approval of a drawing that still has errors (walls that do not meet…).
+        'errors_overridden_at',
+        'errors_overridden_by',
+        'errors_override_reason',
+        'errors_override_meta',
         'last_pdf_path',
         'source_quote_id',
         'created_at',

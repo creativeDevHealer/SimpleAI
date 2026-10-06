@@ -46,6 +46,9 @@ class QuoteItemModel extends Model
         'line_total',
         'min_applied',
         'edited_fields',
+        // How many identical drawing elements this one line stands for, and which.
+        'merged_count',
+        'merged_element_uids',
         'sort_order',
         'created_at',
         'updated_at',

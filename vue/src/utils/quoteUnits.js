@@ -9,6 +9,20 @@ export const M_PER_FT = 0.3048;
 export const SQFT_PER_M2 = 10.7639104;
 export const CUFT_PER_M3 = 35.3146667;
 
+/**
+ * The quote's unit system is a single project-wide setting (quotes.unit_system).
+ * Everything that shows or reads a measurement normalises through here, so an
+ * unknown value can never mean "imperial" on one screen and "metric" on another.
+ */
+export const UNIT_SYSTEMS = ["imperial", "metric"];
+export const DEFAULT_UNIT_SYSTEM = "imperial";
+
+export function normalizeUnitSystem(value, fallback = DEFAULT_UNIT_SYSTEM) {
+  const v = typeof value === "string" ? value.trim().toLowerCase() : "";
+  if (UNIT_SYSTEMS.includes(v)) return v;
+  return UNIT_SYSTEMS.includes(fallback) ? fallback : DEFAULT_UNIT_SYSTEM;
+}
+
 /** Length in the unit system's main unit: feet (imperial) or metres. */
 export function toDisplayLength(metres, system) {
   return system === "metric" ? Number(metres) || 0 : (Number(metres) || 0) / M_PER_FT;

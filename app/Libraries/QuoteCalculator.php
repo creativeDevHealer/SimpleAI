@@ -37,6 +37,47 @@ final class QuoteCalculator
         'DAY' => ['dim' => 'time',   'factor' => 1.0],
     ];
 
+    /** The two measurement systems a quote can be produced in. */
+    public const UNIT_SYSTEMS       = ['imperial', 'metric'];
+    public const DEFAULT_UNIT_SYSTEM = 'imperial';
+
+    /**
+     * Which measurement system a price unit belongs to. `null` means the unit
+     * is neutral: a count or a duration means the same thing in both systems.
+     */
+    public const UNIT_SYSTEM_OF = [
+        'SF'  => 'imperial',
+        'SY'  => 'imperial',
+        'LF'  => 'imperial',
+        'CF'  => 'imperial',
+        'CY'  => 'imperial',
+        'M2'  => 'metric',
+        'M'   => 'metric',
+        'M3'  => 'metric',
+        'EA'  => null,
+        'HR'  => null,
+        'DAY' => null,
+    ];
+
+    /** The unit that measures the same dimension in the other system. */
+    public const UNIT_COUNTERPART = [
+        'SF' => 'M2',
+        'SY' => 'M2',
+        'LF' => 'M',
+        'CF' => 'M3',
+        'CY' => 'M3',
+        'M2' => 'SF',
+        'M'  => 'LF',
+        'M3' => 'CF',
+    ];
+
+    /**
+     * Errors that no manual approval can clear, because there would be nothing
+     * left to price at all. Every other error can be approved by hand (a wall
+     * that does not close, a missing size…) — see QuoteService::generateItems().
+     */
+    public const HARD_ERRORS = ['empty_drawing'];
+
     /** Section E – calculation rules of a price list. */
     public const DEFAULT_RULES = [
         'deduct_openings'  => true,
@@ -108,6 +149,56 @@ final class QuoteCalculator
     public static function unitFactor(?string $unit): float
     {
         return (float) (self::UNITS[strtoupper((string) $unit)]['factor'] ?? 1.0);
+    }
+
+    /**
+     * The quote's unit system, normalised. Anything unknown (null, '', a typo,
+     * a value from an older payload) becomes the default instead of silently
+     * meaning "imperial" in one place and "metric" in another.
+     */
+    public static function normalizeUnitSystem($value, string $fallback = self::DEFAULT_UNIT_SYSTEM): string
+    {
+        $v = is_string($value) ? strtolower(trim($value)) : '';
+        if (in_array($v, self::UNIT_SYSTEMS, true)) {
+            return $v;
+        }
+        return in_array($fallback, self::UNIT_SYSTEMS, true) ? $fallback : self::DEFAULT_UNIT_SYSTEM;
+    }
+
+    /**
+     * The unit a quote in $system must be priced in. A catalogue item sold per
+     * SF is quoted per m² in a metric quote, per LF becomes per m, and so on.
+     * Neutral units (EA, HR, DAY) and unknown codes are left exactly as they
+     * are, and so is a unit that already belongs to the quote's system.
+     *
+     * The quantity and the unit price are converted with unitRatio(), so the
+     * line total is identical — only the unit the client reads changes.
+     */
+    public static function unitForSystem(?string $unit, $system): string
+    {
+        $u       = strtoupper(trim((string) $unit));
+        $belongs = self::UNIT_SYSTEM_OF[$u] ?? null;
+        $target  = is_string($system) ? strtolower(trim($system)) : '';
+        if ($belongs === null || !in_array($target, self::UNIT_SYSTEMS, true) || $belongs === $target) {
+            return $u;
+        }
+        return self::UNIT_COUNTERPART[$u] ?? $u;
+    }
+
+    /**
+     * Quantity conversion factor from one unit to another of the same
+     * dimension: qty × ratio, and unit price ÷ ratio. 1.0 when the units are
+     * the same, unknown, or measure different things (never a silent rescale).
+     */
+    public static function unitRatio(?string $from, ?string $to): float
+    {
+        $f = strtoupper(trim((string) $from));
+        $t = strtoupper(trim((string) $to));
+        if ($f === $t || !isset(self::UNITS[$f], self::UNITS[$t]) || self::UNITS[$f]['dim'] !== self::UNITS[$t]['dim']) {
+            return 1.0;
+        }
+        $factor = self::unitFactor($f);
+        return $factor > 0 ? self::unitFactor($t) / $factor : 1.0;
     }
 
     public static function geometryOf(array $element, array $typeGeometry = []): ?string
@@ -632,6 +723,26 @@ final class QuoteCalculator
             }
         }
         return false;
+    }
+
+    /**
+     * True when the drawing cannot be priced even if the user approves its
+     * errors by hand (today: nothing priceable has been drawn at all).
+     */
+    public static function hasHardErrors(array $issues): bool
+    {
+        foreach ($issues as $issue) {
+            if (($issue['level'] ?? '') === 'error' && in_array($issue['code'] ?? '', self::HARD_ERRORS, true)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The errors a manual approval would have to cover, for the audit record. */
+    public static function errorIssues(array $issues): array
+    {
+        return array_values(array_filter($issues, static fn($i) => ($i['level'] ?? '') === 'error'));
     }
 
     // =========================================================================

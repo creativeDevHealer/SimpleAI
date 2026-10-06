@@ -40,6 +40,13 @@ $colCount = 3 + ($showP ? 2 : 0) + ($showP && $hasDiscount ? 1 : 0);
 <head>
     <meta charset="UTF-8">
     <title><?= esc($doc['title'] . ' ' . $doc['number']) ?></title>
+
+    <!-- Google Fonts - Assistant (carries Hebrew; headless Chrome has no Hebrew
+         font of its own, so without this Hebrew documents fall back to tofu). -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+
     <style>
         * { box-sizing: border-box; }
         body {
@@ -95,6 +102,46 @@ $colCount = 3 + ($showP ? 2 : 0) + ($showP && $hasDiscount ? 1 : 0);
         .party .line { color: #4b5563; }
         .project { margin: 0 0 10px; color: #374151; }
         .project strong { color: #111827; }
+        /* Intake details — scope of work, property description, property photo.
+           Only ever printed for the parts that were actually filled in. */
+        .details {
+            display: flex;
+            align-items: flex-start;
+            gap: 12px;
+            margin: 0 0 12px;
+            padding: 10px 12px;
+            background: #f8faf8;
+            border: 1px solid #e5e7eb;
+            border-radius: 8px;
+            page-break-inside: avoid;
+        }
+        .details-text { flex: 1; min-width: 0; }
+        .detail + .detail { margin-top: 8px; }
+        .detail h4 {
+            margin: 0 0 2px;
+            font-size: 9.5px;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: #16a34a;
+        }
+        .detail p { margin: 0; white-space: pre-line; color: #374151; }
+        .details-photo {
+            flex: none;
+            width: 150px;
+            margin: 0;
+            padding: 5px;
+            background: #ffffff;
+            border: 1px solid #e5e7eb;
+            border-radius: 6px;
+            text-align: center;
+        }
+        .details-photo img {
+            max-width: 100%;
+            max-height: 105px;
+            object-fit: contain;
+            border-radius: 4px;
+        }
+        .details-photo figcaption { margin-top: 4px; color: #6b7280; font-size: 9px; }
         table.items { width: 100%; border-collapse: collapse; }
         table.items thead th {
             background: #f3f4f6;
@@ -190,7 +237,7 @@ $colCount = 3 + ($showP ? 2 : 0) + ($showP && $hasDiscount ? 1 : 0);
             <div>
                 <div class="brand-name"><?= esc($c['name'] ?? '') ?></div>
                 <div class="brand-meta">
-                    <?= esc(implode(' · ', array_filter([$c['address'] ?? null, $c['phone'] ?? null, $c['email'] ?? null, $c['website'] ?? null]))) ?>
+                    <?= esc(implode(' · ', array_filter([$c['address'] ?? null, $c['phone'] ?? null, $c['mobile'] ?? null, $c['email'] ?? null, $c['website'] ?? null]))) ?>
                 </div>
             </div>
         </div>
@@ -216,6 +263,7 @@ $colCount = 3 + ($showP ? 2 : 0) + ($showP && $hasDiscount ? 1 : 0);
             <?php if (!empty($c['person']) && $c['person'] !== ($c['name'] ?? '')): ?><div class="line"><?= esc($c['person']) ?></div><?php endif; ?>
             <?php if (!empty($c['address'])): ?><div class="line"><?= esc($c['address']) ?></div><?php endif; ?>
             <?php if (!empty($c['phone'])): ?><div class="line"><?= esc($l['phone']) ?>: <?= esc($c['phone']) ?></div><?php endif; ?>
+            <?php if (!empty($c['mobile'])): ?><div class="line"><?= esc($l['mobile']) ?>: <?= esc($c['mobile']) ?></div><?php endif; ?>
             <?php if (!empty($c['email'])): ?><div class="line"><?= esc($l['email']) ?>: <?= esc($c['email']) ?></div><?php endif; ?>
         </div>
         <div class="party">
@@ -238,6 +286,44 @@ $colCount = 3 + ($showP ? 2 : 0) + ($showP && $hasDiscount ? 1 : 0);
                 &nbsp;·&nbsp; <strong><?= esc($l['property_address']) ?>:</strong> <?= esc($doc['property_address']) ?>
             <?php endif; ?>
         </p>
+    <?php endif; ?>
+
+    <?php
+    /*
+     * What the quote was filled in with: the scope of work, the description of
+     * the property and the photo of it. Every part is printed only when it has
+     * a value — an unfilled field leaves no heading, no box and no caption
+     * behind, and with all three empty the block itself is never opened.
+     */
+    $scope      = $doc['purpose'] ?? null;
+    $structure  = $doc['structure_description'] ?? null;
+    $photo      = $doc['structure_image'] ?? null;
+    ?>
+    <?php if (!empty($scope) || !empty($structure) || !empty($photo)): ?>
+        <div class="details">
+            <?php if (!empty($scope) || !empty($structure)): ?>
+                <div class="details-text">
+                    <?php if (!empty($scope)): ?>
+                        <div class="detail">
+                            <h4><?= esc($l['scope_of_work']) ?></h4>
+                            <p><?= esc($scope) ?></p>
+                        </div>
+                    <?php endif; ?>
+                    <?php if (!empty($structure)): ?>
+                        <div class="detail">
+                            <h4><?= esc($l['property_description']) ?></h4>
+                            <p><?= esc($structure) ?></p>
+                        </div>
+                    <?php endif; ?>
+                </div>
+            <?php endif; ?>
+            <?php if (!empty($photo)): ?>
+                <figure class="details-photo">
+                    <img src="<?= esc($photo) ?>" alt="">
+                    <figcaption><?= esc($l['property_photo']) ?></figcaption>
+                </figure>
+            <?php endif; ?>
+        </div>
     <?php endif; ?>
 
     <table class="items">

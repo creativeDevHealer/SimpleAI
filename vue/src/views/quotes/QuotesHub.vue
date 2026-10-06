@@ -110,7 +110,7 @@ const { showSnackbar } = useSnackbar()
 const types = [
     { key: 'standard', icon: 'mdi-file-document-edit-outline', bg: 'linear-gradient(135deg,#81c784,#43a047)' },
     { key: 'drawing', icon: 'mdi-ruler-square-compass', bg: 'linear-gradient(135deg,#7986cb,#3949ab)' },
-    { key: 'pdf_plan', icon: 'mdi-file-pdf-box', bg: 'linear-gradient(135deg,#ff8a65,#e64a19)' },
+    { key: 'pdf_plan', icon: 'mdi-file-pdf-box', bg: 'linear-gradient(135deg,#ff8a65,#e64a19)', badge: 'AI' },
     { key: 'photo', icon: 'mdi-cube-scan', bg: 'linear-gradient(135deg,#ba68c8,#7b1fa2)', badge: 'AI' },
 ]
 const filters = ['all', 'draft', 'sent', 'signed']

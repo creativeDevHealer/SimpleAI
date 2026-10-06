@@ -56,14 +56,9 @@
                 <span>{{ t('settings.language.title') }}</span>
             </div>
             <p class="sh-language-hint">{{ t('settings.language.hint') }}</p>
-            <div class="sh-language-options">
-                <button v-for="option in languageOptions" :key="option.value" type="button"
-                    :class="['sh-language-btn', { active: language === option.value }]"
-                    :aria-pressed="language === option.value" @click="setLanguage(option.value)">
-                    <span>{{ option.label }}</span>
-                    <v-icon v-if="language === option.value" size="16">mdi-check</v-icon>
-                </button>
-            </div>
+            <v-select :model-value="language" :items="languageOptions" item-title="label" item-value="value"
+                variant="outlined" density="comfortable" hide-details class="sh-language-select"
+                @update:model-value="setLanguage" />
         </div>
 
         <!-- ═══ CONTENT ═══ -->
@@ -546,36 +541,9 @@ onMounted(() => {
     line-height: 1.45;
 }
 
-.sh-language-options {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-}
-
-.sh-language-btn {
-    flex: 1 1 auto;
-    min-width: 120px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    padding: 11px 12px;
-    background: rgba(125, 135, 148, 0.08);
-    border: 1px solid transparent;
+.sh-language-select :deep(.v-field) {
     border-radius: 14px;
-    font-size: 13.5px;
-    font-weight: 700;
-    font-family: inherit;
-    color: #5b6472;
-    cursor: pointer;
-    transition: background 0.2s, color 0.2s;
-    -webkit-tap-highlight-color: transparent;
-}
-
-.sh-language-btn.active {
-    background: linear-gradient(135deg, #1d9d47 0%, #29b252 55%, #53c66e 100%);
-    box-shadow: 0 4px 14px rgba(41, 178, 82, 0.35);
-    color: #fff;
+    font-weight: 600;
 }
 
 /* ════════════════════ EMBEDDED: REPORT SETTINGS ════════════════════ */

@@ -2,6 +2,7 @@ import { defineStore } from "pinia";
 import { QuoteApi, withAuthToken } from "@/services/QuoteService";
 import { useAuthStore } from "@/stores/auth";
 import * as calc from "@/utils/quoteCalc";
+import { DEFAULT_UNIT_SYSTEM, normalizeUnitSystem } from "@/utils/quoteUnits";
 
 /**
  * The quote being worked on (simpleai.pdf chapters 2–4).
@@ -58,8 +59,8 @@ export function newElementId(prefix = "el") {
   return `${prefix}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 }
 
-export function emptyDrawing(unitSystem = "imperial") {
-  return { version: 1, unitSystem, elements: [], notes: [], meta: {} };
+export function emptyDrawing(unitSystem = DEFAULT_UNIT_SYSTEM) {
+  return { version: 1, unitSystem: normalizeUnitSystem(unitSystem), elements: [], notes: [], meta: {} };
 }
 
 let drawingTimer = null;
@@ -100,7 +101,11 @@ export const useQuoteStore = defineStore("quote", {
 
   getters: {
     rules: (s) => calc.normalizeRules(s.priceList?.rules),
-    unitSystem: (s) => s.drawing?.unitSystem || s.quote?.unit_system || "imperial",
+    // The quote row is the single source of truth for the unit system. The
+    // drawing only ever carries a copy of it (its geometry is in metres), so it
+    // is a fallback for an offline draft that has no quote row yet — never a
+    // second setting that can disagree with the first.
+    unitSystem: (s) => normalizeUnitSystem(s.quote?.unit_system, normalizeUnitSystem(s.drawing?.unitSystem)),
     locale: (s) => s.quote?.locale || "en",
     currency: (s) => s.quote?.currency || s.priceList?.currency || "USD",
     isLocalOnly: (s) => !!s.quote?.local_only,
@@ -154,6 +159,7 @@ export const useQuoteStore = defineStore("quote", {
       if (payload.drawing) {
         this.drawing = payload.drawing.data || emptyDrawing(this.quote?.unit_system);
         this.drawingRevision = payload.drawing.revision || 0;
+        this.syncDrawingUnits();
       }
       if (payload.items) this.items = payload.items;
       if (payload.totals) this.totals = payload.totals;
@@ -360,7 +366,7 @@ export const useQuoteStore = defineStore("quote", {
       if (!catalog) return { ok: false, code: "offline_no_catalog" };
 
       this.reset();
-      const unitSystem = data.unit_system || catalog.price_list?.unit_system || "imperial";
+      const unitSystem = normalizeUnitSystem(data.unit_system, normalizeUnitSystem(catalog.price_list?.unit_system));
       this.uuid = uuid;
       this.quote = {
         ...data,
@@ -436,11 +442,45 @@ export const useQuoteStore = defineStore("quote", {
 
     setDrawing(data) {
       this.drawing = data;
+      // A drawing can never carry a different unit system from its quote.
+      this.syncDrawingUnits();
       this.drawingDirty = true;
       this.saveState = "pending";
       this.persistCache();
       clearTimeout(drawingTimer);
       drawingTimer = setTimeout(() => this.saveDrawingNow(), DRAWING_DEBOUNCE);
+    },
+
+    /**
+     * Copy the quote's unit system onto the drawing. Geometry is stored in
+     * metres whatever the setting is, so this only changes how lengths are shown
+     * and typed: no coordinate is touched and no stored number is reinterpreted.
+     */
+    syncDrawingUnits() {
+      if (!this.drawing) return;
+      const system = this.unitSystem;
+      if (this.drawing.unitSystem !== system) this.drawing = { ...this.drawing, unitSystem: system };
+    },
+
+    /**
+     * Change the quote's unit system — the one setting that governs the whole
+     * project. The drawing follows at once, and the server converts every
+     * bill-of-quantities line (quantity and unit price together, so no total
+     * moves) before the fresh quote is read back.
+     */
+    async setUnitSystem(value) {
+      const next = normalizeUnitSystem(value, this.unitSystem);
+      if (!this.quote || next === normalizeUnitSystem(this.quote.unit_system)) return { ok: true, changed: false };
+
+      const ok = await this.updateHeader({ unit_system: next }, { immediate: true });
+      this.syncDrawingUnits();
+      this.persistCache();
+      if (ok && isOnline() && !this.isLocalOnly) {
+        // The converted lines and totals come from the server.
+        const res = await QuoteApi.get(this.uuid);
+        if (res?.status) this.apply(res.data);
+      }
+      return { ok: !!ok, changed: true, system: next, offline: !ok };
     },
 
     async saveDrawingNow() {
@@ -561,14 +601,32 @@ export const useQuoteStore = defineStore("quote", {
 
     // ── Bill of quantities (screen 3.2) ───────────────────────────────────
 
-    async generateItems() {
+    /**
+     * Calculate the quantities. `overrideErrors` is the user's deliberate
+     * approval of a drawing that still has errors (a wall that does not close):
+     * it is only ever passed after the warning dialog, never by default.
+     */
+    async generateItems({ overrideErrors = false, reason = "" } = {}) {
       await this.saveDrawingNow();
-      const res = await QuoteApi.generateItems(this.uuid);
+      const res = await QuoteApi.generateItems(this.uuid, { override_errors: !!overrideErrors, reason });
       if (res?.status) {
         this.apply(res.data);
-        return { ok: true, summary: res.data.summary, issues: res.data.issues || [] };
+        return {
+          ok: true,
+          summary: res.data.summary,
+          issues: res.data.issues || [],
+          skipped: res.data.skipped || [],
+          override: !!res.data.override,
+        };
       }
-      return { ok: false, code: res?.error_code, message: res?.message, issues: res?.data?.issues || [] };
+      return {
+        ok: false,
+        code: res?.error_code,
+        message: res?.message,
+        issues: res?.data?.issues || [],
+        canOverride: !!res?.data?.can_override,
+        canApprove: res?.data?.can_approve !== false,
+      };
     },
 
     applyItemResponse(data) {

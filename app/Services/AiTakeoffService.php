@@ -46,6 +46,14 @@ Schema:
   "notes": "one or two sentences"
 }
 
+Before measuring anything, work out what you are looking at:
+- When several pages are supplied, assume they are different drawings OF THE SAME building unless their outlines clearly differ. Compare the external outline across the pages first.
+- Where the outline matches, the pages describe the same floor: return ONE set of rooms for that floor, never one set per page, and never the same room twice because it appeared on two pages.
+- Classify every page before reading it: architectural / dimensioned plan, electrical, plumbing, or HVAC. State in "notes" what you concluded for each page.
+- Take the geometry only from the architectural or dimensioned page: wall lengths, room boundaries, doors and windows, and the floor area of each room.
+- Use the electrical, plumbing and HVAC pages to confirm the layout and the purpose of each room, never to redraw it — their outlines are simplified and their walls are not to scale.
+- Printed dimension strings and the scale bar always beat visual estimation. Only estimate when the drawing carries no dimensions at all.
+
 Rules:
 - Approximate every room as a rectangle. Wall A is the top side, B the right side, C the bottom side, D the left side.
 - Work in metres. Use reference objects to estimate size: a standard door is about 2.03 m high and 0.91 m wide,

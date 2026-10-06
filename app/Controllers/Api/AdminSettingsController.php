@@ -44,6 +44,7 @@ class AdminSettingsController extends BaseApiController
             'ai_prompt' => $this->getSetting('ai_prompt', ''),
             'api_key' => $this->getSetting('api_key', ''),
             'response_report_prompt' => $this->getSetting('response_report_prompt', ''),
+            'quote_takeoff_prompt' => $this->getSetting('quote_takeoff_prompt', ''),
             'site_policy' => $this->getSetting('site_policy', ''),
             'admin_username' => $this->getSetting('admin_username', '')
         ];
@@ -88,6 +89,28 @@ class AdminSettingsController extends BaseApiController
         $this->saveSetting('response_report_prompt', $data['response_report_prompt']);
 
         return $this->respondSuccess(null, 'Response report prompt saved successfully');
+    }
+
+    /**
+     * שמירת פרומפט חילוץ כמויות מתוכנית
+     *
+     * Left empty, AiTakeoffService falls back to its built-in prompt, so an
+     * admin can clear the field to restore the default.
+     */
+    public function saveQuoteTakeoffPrompt()
+    {
+        [$authorized, $result] = $this->checkAdminAccess();
+        if (!$authorized) return $result;
+
+        $data = $this->request->getJSON(true);
+
+        if (!isset($data['quote_takeoff_prompt'])) {
+            return $this->respondError('Missing quote_takeoff_prompt field', 400);
+        }
+
+        $this->saveSetting('quote_takeoff_prompt', $data['quote_takeoff_prompt']);
+
+        return $this->respondSuccess(null, 'Quote takeoff prompt saved successfully');
     }
 
     /**

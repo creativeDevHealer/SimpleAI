@@ -108,7 +108,7 @@ import {
     boundsOf, clampOpenings, makeRoom, moveLinked, newElementId, openingSegment, outwardNormal,
     projectOnSegment, pt, r4, rectCorners, roomAt, translateGroup, translateElement,
 } from '@/utils/drawingOps'
-import { formatArea, formatLength } from '@/utils/quoteUnits'
+import { formatArea, formatLength, normalizeUnitSystem } from '@/utils/quoteUnits'
 
 /**
  * SVG editor for the quote drawing (simpleai.pdf, screen 3.1).
@@ -119,6 +119,9 @@ import { formatArea, formatLength } from '@/utils/quoteUnits'
  */
 const props = defineProps({
     drawing: { type: Object, required: true },
+    // The quote's unit system. Falls back to the copy the drawing carries, which
+    // the store keeps in step with the quote row.
+    system: { type: String, default: null },
     elementTypes: { type: Array, default: () => [] },
     typeGeometry: { type: Object, default: () => ({}) },
     tool: { type: String, default: 'select' },
@@ -149,7 +152,7 @@ const activeId = computed(() => (exporting.value ? null : props.selectedId))
 
 // ── Derived data ────────────────────────────────────────────────────────────
 
-const system = computed(() => props.drawing?.unitSystem || 'imperial')
+const system = computed(() => normalizeUnitSystem(props.system, normalizeUnitSystem(props.drawing?.unitSystem)))
 const elements = computed(() => props.drawing?.elements || [])
 const byId = computed(() => Object.fromEntries(elements.value.map((e) => [e.id, e])))
 const typeByCode = computed(() => Object.fromEntries(props.elementTypes.map((t) => [t.code, t])))
@@ -162,11 +165,12 @@ const toolKind = computed(() => {
     return props.typeGeometry[props.tool] || typeByCode.value[props.tool]?.geometry || 'polygon'
 })
 
+// Snap and grid follow the quote's unit system: 10 cm / 0.5 m / 5 m metric,
+// 6" / 1' / 10' imperial.
 const gridStep = computed(() => (system.value === 'metric' ? 0.1 : 0.1524))
 const grid = computed(() => {
-    const minor = system.value === 'metric' ? 0.5 : 0.3048
-    const major = system.value === 'metric' ? 5 : 3.048
-    return { minor: minor * view.s, major: major * view.s }
+    const metric = system.value === 'metric'
+    return { minor: (metric ? 0.5 : 0.3048) * view.s, major: (metric ? 5 : 3.048) * view.s }
 })
 
 const polygonEls = computed(() => {

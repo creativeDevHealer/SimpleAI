@@ -68,7 +68,30 @@
                 </v-card>
             </v-col>
 
-            <!-- אזור 3: מדיניות אתר -->
+            <!-- אזור 3: פרומפט חילוץ כמויות מתוכנית -->
+            <v-col cols="12" lg="6">
+                <v-card class="mb-4 adm-card" outlined>
+                    <v-card-title class="adm-card-header">
+                        <v-icon size="18">mdi-ruler-square</v-icon>
+                        פרומפט חילוץ כמויות מתוכנית
+                    </v-card-title>
+                    <v-card-text class="pa-4">
+                        <v-form ref="takeoffPromptForm" validate-on="submit">
+                            <v-textarea v-model="quoteTakeoffPrompt" label="פרומפט לחילוץ כמויות מתוכנית PDF או מצילום"
+                                placeholder="השאר ריק כדי להשתמש בפרומפט ברירת המחדל של המערכת" rows="10"
+                                variant="outlined" density="compact" persistent-placeholder class="mb-3"
+                                hide-details></v-textarea>
+
+                            <BrandButton :gradient="true" size="large" @click="saveQuoteTakeoffPrompt"
+                                :loading="loadingTakeoffPrompt" prepend-icon="mdi-content-save" class="save-btn mt-2">
+                                שמור
+                            </BrandButton>
+                        </v-form>
+                    </v-card-text>
+                </v-card>
+            </v-col>
+
+            <!-- אזור 4: מדיניות אתר -->
             <v-col cols="12" lg="6">
                 <v-card class="mb-4 adm-card" outlined>
                     <v-card-title class="adm-card-header">
@@ -175,6 +198,8 @@ const loadingAI = ref(false)
 // אזור 2: Response Report Prompt
 const responseReportPrompt = ref('')
 const loadingResponsePrompt = ref(false)
+const quoteTakeoffPrompt = ref('')
+const loadingTakeoffPrompt = ref(false)
 
 // אזור 3: Site Policy
 const sitePolicy = ref('')
@@ -214,6 +239,7 @@ const loadSettings = async () => {
 
             // טעינת פרומפט חילוץ טענות
             responseReportPrompt.value = settings.response_report_prompt || ''
+            quoteTakeoffPrompt.value = settings.quote_takeoff_prompt || ''
 
             // טעינת מדיניות אתר
             sitePolicy.value = settings.site_policy || ''
@@ -277,6 +303,29 @@ const saveResponsePrompt = async () => {
         showSnackbar('שגיאה בשמירת ההגדרות', 'error')
     } finally {
         loadingResponsePrompt.value = false
+    }
+}
+
+const saveQuoteTakeoffPrompt = async () => {
+    loadingTakeoffPrompt.value = true
+    try {
+        const response = await fetchApi('api/admin/settings/takeoff-prompt', {
+            method: 'POST',
+            data: {
+                quote_takeoff_prompt: quoteTakeoffPrompt.value
+            }
+        })
+
+        if (response.status) {
+            showSnackbar('פרומפט חילוץ הכמויות נשמר בהצלחה', 'success')
+        } else {
+            showSnackbar(response.message || 'שגיאה בשמירת ההגדרות', 'error')
+        }
+    } catch (error) {
+        console.error('Error saving takeoff prompt:', error)
+        showSnackbar('שגיאה בשמירת ההגדרות', 'error')
+    } finally {
+        loadingTakeoffPrompt.value = false
     }
 }
 

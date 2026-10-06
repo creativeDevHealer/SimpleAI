@@ -51,7 +51,8 @@
         </template>
 
         <IssuesDialog v-model="issuesOpen" :issues="issues" :elements="drawing.elements" :element-types="store.elementTypes"
-            :locale="store.locale" :busy="generating" @show="(id) => router.push({ path: `/quotes/${uuid}/drawing`, query: { element: id } })"
+            :locale="store.locale" :busy="generating" :can-approve="store.canApprove"
+            @show="(id) => router.push({ path: `/quotes/${uuid}/drawing`, query: { element: id } })"
             @continue="generate" />
 
         <QuoteBottomNav v-if="store.quote" :quote-uuid="uuid" active="drawing" :bottom-inset="bottomInset"
@@ -141,9 +142,11 @@ async function continueToQuantities() {
     await generate()
 }
 
-async function generate() {
+// `payload` carries the user's deliberate approval of a drawing that still has
+// errors, from the issues dialog.
+async function generate(payload = {}) {
     generating.value = true
-    const result = await store.generateItems()
+    const result = await store.generateItems({ overrideErrors: !!payload.override, reason: payload.reason || '' })
     generating.value = false
     if (!result.ok) {
         if (result.issues?.length) {

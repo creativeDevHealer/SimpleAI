@@ -85,6 +85,12 @@ class QuoteDocumentService
                 'received_date' => $quote['received_date'],
             ],
             'property_address'     => $quote['address'],
+            // The intake details the client fills in on the quote screen. Each
+            // one is null when it was left empty, and the template then skips it
+            // entirely — "what is not filled in must not appear".
+            'purpose'              => self::text($quote['purpose'] ?? null),
+            'structure_description' => self::text($quote['structure_description'] ?? null),
+            'structure_image'      => $this->structureImage($quote, $forPdf),
             'items'                => $items,
             'currency'             => $quote['currency'],
             'currency_symbol'      => self::currencySymbol($quote['currency']),
@@ -94,7 +100,7 @@ class QuoteDocumentService
             'tax_amount'           => (float) $quote['tax_amount'],
             'total'                => (float) $quote['total'],
             'terms'                => $isBoq ? null : $quote['terms'],
-            'notes'                => null,
+            'notes'                => self::text($quote['notes'] ?? null),
             'contractor_signature' => $isBoq ? null : $this->contractorSignature($quote, $forPdf),
             'client_signature'     => $isBoq ? null : ($quote['client_signature'] ?: null),
             'client_signed_name'   => $isBoq ? null : $quote['client_signed_name'],
@@ -161,6 +167,10 @@ class QuoteDocumentService
                 'received_date' => null,
             ],
             'property_address'     => null,
+            // An invoice has no intake screen behind it, so these never show.
+            'purpose'              => null,
+            'structure_description' => null,
+            'structure_image'      => null,
             'items'                => $items,
             'currency'             => $invoice['currency'],
             'currency_symbol'      => self::currencySymbol($invoice['currency']),
@@ -170,7 +180,7 @@ class QuoteDocumentService
             'tax_amount'           => (float) $invoice['tax_amount'],
             'total'                => (float) $invoice['total'],
             'terms'                => null,
-            'notes'                => $invoice['notes'],
+            'notes'                => self::text($invoice['notes'] ?? null),
             'contractor_signature' => $this->contractorSignature($invoice, $forPdf),
             'client_signature'     => null,
             'client_signed_name'   => null,
@@ -314,7 +324,10 @@ class QuoteDocumentService
                 $path = 'uploads/' . $path;
             }
             if (str_starts_with($path, 'http')) {
-                $logo = $forPdf ? null : $path;
+                // A logo stored as an absolute URL. Headless Chrome fetches it
+                // like any other image (the report header does the same), and
+                // the PDF waits for the network to go idle before printing.
+                $logo = $path;
             } elseif (is_file(FCPATH . $path)) {
                 $logo = $forPdf ? $this->imageToBase64($path, 400, 200) : base_url($path);
             }
@@ -338,6 +351,35 @@ class QuoteDocumentService
             'website' => ($org['header_website'] ?? null) ?: ($user['website_url'] ?? null),
             'logo'    => $logo,
         ];
+    }
+
+    /**
+     * The photo of the property taken on the quote intake screen
+     * (`structure_image`), ready to be used as an `<img src>`.
+     *
+     * Stored either as a data URI (the usual case — the browser uploads it
+     * inline, exactly as the reports do), as a path under `uploads/` or as an
+     * absolute URL. Returns null when there is no photo, so the template leaves
+     * the figure out altogether.
+     */
+    private function structureImage(array $quote, bool $forPdf): ?string
+    {
+        $image = $quote['structure_image'] ?? null;
+        if (!is_string($image) || trim($image) === '') {
+            return null;
+        }
+        $image = trim($image);
+
+        if ($forPdf) {
+            // Inline it so the PDF does not depend on the file being reachable;
+            // fall back to the original value (a URL Chrome can fetch itself).
+            return $this->imageToBase64($image, 900, 700) ?? $image;
+        }
+
+        if (str_starts_with($image, 'data:image/') || str_starts_with($image, 'http')) {
+            return $image;
+        }
+        return base_url(ltrim($image, '/'));
     }
 
     /**
@@ -401,6 +443,20 @@ class QuoteDocumentService
     // Formatting
     // =========================================================================
 
+    /**
+     * A free-text field as the document should carry it: the trimmed text, or
+     * null when it is empty or only whitespace. The template tests every field
+     * before printing it, so null is what keeps an unfilled field off the page.
+     */
+    public static function text($value): ?string
+    {
+        if (!is_scalar($value)) {
+            return null;
+        }
+        $value = trim((string) $value);
+        return $value === '' ? null : $value;
+    }
+
     public static function money(float $value, string $symbol): string
     {
         return $symbol . number_format($value, 2);
@@ -442,9 +498,13 @@ class QuoteDocumentService
             'bill_to'              => 'Bill to',
             'project'              => 'Project',
             'property_address'     => 'Property address',
+            'scope_of_work'        => 'Scope of work',
+            'property_description' => 'Property description',
+            'property_photo'       => 'Property photo',
             'claim_number'         => 'Claim #',
             'received_date'        => 'Received',
             'phone'                => 'Phone',
+            'mobile'               => 'Mobile',
             'email'                => 'Email',
             'zip'                  => 'ZIP',
             'item'                 => 'Item',
@@ -492,9 +552,13 @@ class QuoteDocumentService
             'bill_to'              => 'לכבוד',
             'project'              => 'פרויקט',
             'property_address'     => 'כתובת הנכס',
+            'scope_of_work'        => 'היקף העבודה',
+            'property_description' => 'תיאור הנכס',
+            'property_photo'       => 'תמונת הנכס',
             'claim_number'         => 'מס׳ תביעה',
             'received_date'        => 'התקבל',
             'phone'                => 'טלפון',
+            'mobile'               => 'נייד',
             'email'                => 'אימייל',
             'zip'                  => 'מיקוד',
             'item'                 => 'פריט',

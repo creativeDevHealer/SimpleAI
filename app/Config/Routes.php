@@ -166,6 +166,7 @@ $routes->group('api', ['namespace' => 'App\Controllers\Api', 'filter' => 'cors:a
     $routes->get('admin/settings', 'AdminSettingsController::index');
     $routes->post('admin/settings/ai', 'AdminSettingsController::saveAIConfig');
     $routes->post('admin/settings/response-prompt', 'AdminSettingsController::saveResponsePrompt');
+    $routes->post('admin/settings/takeoff-prompt', 'AdminSettingsController::saveQuoteTakeoffPrompt');
     $routes->post('admin/settings/policy', 'AdminSettingsController::saveSitePolicy');
     $routes->post('admin/settings/credentials', 'AdminSettingsController::saveCredentials');
 

@@ -1,20 +1,24 @@
 <template>
     <v-text-field :model-value="text" :label="label" variant="outlined" density="compact" hide-details
         class="length-input" :class="{ 'length-input--bad': invalid }" :disabled="disabled" inputmode="decimal"
-        :placeholder="system === 'metric' ? '2.50' : `8' 0&quot;`" @update:model-value="onType" @blur="commit"
+        :placeholder="sys === 'metric' ? '2.50' : `8' 0&quot;`" @update:model-value="onType" @blur="commit"
         @keydown.enter.prevent="commit" />
 </template>
 
 <script setup>
-import { ref, watch } from 'vue'
-import { formatLength, parseLength } from '@/utils/quoteUnits'
+import { computed, ref, watch } from 'vue'
+import { formatLength, normalizeUnitSystem, parseLength } from '@/utils/quoteUnits'
 
 /**
  * A length field that accepts 12' 6", 12.5, 150cm… and stores metres.
+ *
+ * The unit system is the quote's — it is always passed down from the screen, and
+ * normalised here so a missing value cannot make this one field read feet while
+ * the rest of the quote is metric.
  */
 const props = defineProps({
     modelValue: { type: Number, default: 0 },
-    system: { type: String, default: 'imperial' },
+    system: { type: String, default: null },
     label: { type: String, default: '' },
     disabled: { type: Boolean, default: false },
     min: { type: Number, default: 0 },
@@ -24,10 +28,11 @@ const emit = defineEmits(['update:modelValue'])
 const text = ref('')
 const invalid = ref(false)
 const editing = ref(false)
+const sys = computed(() => normalizeUnitSystem(props.system))
 
-const format = (v) => formatLength(v, props.system).replace(/ m$/, props.system === 'metric' ? ' m' : '')
+const format = (v) => formatLength(v, sys.value).replace(/ m$/, sys.value === 'metric' ? ' m' : '')
 
-watch(() => [props.modelValue, props.system], () => {
+watch(() => [props.modelValue, sys.value], () => {
     if (!editing.value) text.value = format(props.modelValue)
 }, { immediate: true })
 
@@ -39,7 +44,7 @@ const onType = (value) => {
 
 const commit = () => {
     editing.value = false
-    const parsed = parseLength(text.value, props.system)
+    const parsed = parseLength(text.value, sys.value)
     if (parsed === null || parsed < props.min) {
         invalid.value = text.value.trim() !== ''
         text.value = format(props.modelValue)

@@ -16,8 +16,10 @@
                 <v-btn icon size="small" variant="text" color="error" :disabled="!selected || readonly"
                     :title="$t('quotes.drawing.deleteElement')" :aria-label="$t('quotes.drawing.deleteElement')"
                     @click="deleteSelected"><v-icon>mdi-delete-outline</v-icon></v-btn>
-                <v-btn size="small" variant="tonal" class="qd-units" :title="$t('quotes.drawing.units')" @click="toggleUnits">
-                    {{ drawing.unitSystem === 'metric' ? 'm' : 'ft' }}
+                <!-- The quote's one unit setting, not a second one for the drawing. -->
+                <v-btn size="small" variant="tonal" class="qd-units" :title="$t('quotes.drawing.units')"
+                    :disabled="readonly || switchingUnits" :loading="switchingUnits" @click="toggleUnits">
+                    {{ system === 'metric' ? 'm' : 'ft' }}
                 </v-btn>
                 <v-btn icon size="small" variant="text" :color="snap ? 'primary' : undefined" :title="$t('quotes.drawing.snap')" @click="snap = !snap"><v-icon>mdi-magnet</v-icon></v-btn>
                 <v-btn icon size="small" variant="text" :title="$t('quotes.drawing.saveDraft')" :loading="store.saveState === 'saving'" @click="saveNow"><v-icon>mdi-cloud-upload-outline</v-icon></v-btn>
@@ -31,7 +33,7 @@
 
             <div class="qd-canvas">
                 <div v-if="store.loading && !store.quote" class="qd-loading"><v-progress-circular indeterminate color="primary" /></div>
-                <DrawingCanvas v-else ref="canvasRef" :drawing="drawing" :element-types="store.elementTypes"
+                <DrawingCanvas v-else ref="canvasRef" :drawing="drawing" :system="system" :element-types="store.elementTypes"
                     :type-geometry="store.typeGeometry" :tool="tool" :selected-id="selectedId" :issue-ids="issueIds"
                     :warn-ids="warnIds" :readonly="readonly" :snap="snap" :default-material="defaultMaterial"
                     :labels="canvasLabels" @change="onCanvasChange" @select="selectedId = $event"
@@ -58,7 +60,7 @@
             <aside v-if="isWide && selected" class="qd-side">
                 <ElementPanel :element="selected" :type="store.typesByCode[selected.type]" :elements="drawing.elements"
                     :materials="store.materialsByType[selected.type] || []" :type-geometry="store.typeGeometry"
-                    :system="drawing.unitSystem" :locale="store.locale" :currency="store.currency"
+                    :system="system" :locale="store.locale" :currency="store.currency"
                     :issues="issuesFor(selected.id)" :readonly="readonly" @update="patchSelected" @delete="deleteSelected"
                     @close="selectedId = null" />
             </aside>
@@ -73,15 +75,15 @@
             <v-card v-if="selected" class="qd-sheet-card">
                 <ElementPanel :element="selected" :type="store.typesByCode[selected.type]" :elements="drawing.elements"
                     :materials="store.materialsByType[selected.type] || []" :type-geometry="store.typeGeometry"
-                    :system="drawing.unitSystem" :locale="store.locale" :currency="store.currency"
+                    :system="system" :locale="store.locale" :currency="store.currency"
                     :issues="issuesFor(selected.id)" :readonly="readonly" @update="patchSelected" @delete="deleteSelected"
                     @close="selectedId = null" />
             </v-card>
         </v-bottom-sheet>
 
         <IssuesDialog v-model="issuesOpen" :issues="pendingIssues" :elements="drawing.elements"
-            :element-types="store.elementTypes" :locale="store.locale" :busy="generating" @show="showElement"
-            @continue="runGenerate" />
+            :element-types="store.elementTypes" :locale="store.locale" :busy="generating"
+            :can-approve="canApproveErrors" @show="showElement" @continue="onIssuesContinue" />
 
         <!-- Note on the drawing -->
         <v-dialog v-model="note.open" max-width="420">
@@ -134,7 +136,7 @@ import IssuesDialog from '@/components/quotes/IssuesDialog.vue'
 import QuoteBottomNav from '@/components/quotes/QuoteBottomNav.vue'
 import SaveStatus from '@/components/quotes/SaveStatus.vue'
 import { clampOpenings, moveLinked, newElementId, removeElement } from '@/utils/drawingOps'
-import { hasErrors } from '@/utils/quoteCalc'
+import { normalizeUnitSystem } from '@/utils/quoteUnits'
 
 /**
  * Screen 3.1 — drawing. Elements (3.1.1) on the palette, materials and sizes
@@ -166,13 +168,18 @@ const pendingIssues = ref([])
 const undoStack = ref([])
 const redoStack = ref([])
 const liveDrawing = ref(null)
+const switchingUnits = ref(false)
 const isWide = ref(typeof window !== 'undefined' && window.innerWidth >= 960)
 const note = reactive({ open: false, id: null, text: '', at: null })
 const confirmDel = reactive({ open: false, id: null })
 
 const readonly = computed(() => !store.canEdit)
-const drawing = computed(() => liveDrawing.value || store.drawing || { version: 1, unitSystem: 'imperial', elements: [], notes: [], meta: {} })
+// One unit system for the whole quote, read from the quote row (the store getter
+// normalises it); the drawing only ever carries a copy of it.
+const system = computed(() => store.unitSystem)
+const drawing = computed(() => liveDrawing.value || store.drawing || { version: 1, unitSystem: system.value, elements: [], notes: [], meta: {} })
 const selected = computed(() => drawing.value.elements.find((e) => e.id === selectedId.value) || null)
+const canApproveErrors = computed(() => store.canApprove)
 
 const layoutStyle = computed(() => ({
     // header + safe area + impersonation banner + offline strip
@@ -274,8 +281,31 @@ function redo() {
     liveDrawing.value = null
 }
 
-function toggleUnits() {
-    commit({ ...drawing.value, unitSystem: drawing.value.unitSystem === 'metric' ? 'imperial' : 'metric' })
+/**
+ * Units are a setting of the quote, not of this screen: the toggle changes the
+ * quote, which the details screen shows too, and the server converts the lines
+ * already priced. The drawing's geometry is in metres either way, so nothing in
+ * it is converted or reinterpreted — only how it is shown and typed changes.
+ */
+async function toggleUnits() {
+    if (readonly.value || switchingUnits.value) return
+    const next = system.value === 'metric' ? 'imperial' : 'metric'
+    switchingUnits.value = true
+    try {
+        // Pending drawing edits first, so the save that follows cannot race it.
+        await store.saveDrawingNow()
+        const result = await store.setUnitSystem(next)
+        // The undo history is kept: it holds geometry, and the store puts the
+        // quote's unit system back on whatever is restored from it.
+        liveDrawing.value = null
+        if (!result.ok) {
+            showSnackbar(t('quotes.savedOffline'), 'info')
+            return
+        }
+        showSnackbar(t('quotes.details.unitsChanged', { units: t(`quotes.details.${normalizeUnitSystem(next)}`) }), 'success')
+    } finally {
+        switchingUnits.value = false
+    }
 }
 
 function finishChain() {
@@ -336,10 +366,15 @@ async function generateEstimate() {
     await runGenerate()
 }
 
-async function runGenerate() {
+/** The dialog's one way out: "continue" for warnings, the approval for errors. */
+function onIssuesContinue(payload = {}) {
+    runGenerate({ overrideErrors: !!payload.override, reason: payload.reason || '' })
+}
+
+async function runGenerate({ overrideErrors = false, reason = '' } = {}) {
     generating.value = true
     try {
-        const result = await store.generateItems()
+        const result = await store.generateItems({ overrideErrors, reason })
         if (!result.ok) {
             if (result.issues?.length) {
                 pendingIssues.value = result.issues
@@ -351,7 +386,16 @@ async function runGenerate() {
         }
         issuesOpen.value = false
         const s = result.summary || {}
-        showSnackbar(t('quotes.drawing.generated', { created: s.created || 0, updated: s.updated || 0 }), 'success')
+        // Merged lines and elements that could not be measured are both reported.
+        if (result.skipped?.length) {
+            showSnackbar(t('quotes.drawing.skippedElements', {
+                n: result.skipped.length,
+                names: result.skipped.slice(0, 3).map((x) => x.label).filter(Boolean).join(', '),
+            }), 'warning')
+        } else {
+            const done = t('quotes.drawing.generated', { created: s.created || 0, updated: s.updated || 0 })
+            showSnackbar(s.merged > 0 ? `${done} · ${t('quotes.drawing.mergedLines', { n: s.merged })}` : done, 'success')
+        }
         router.push(`/quotes/${quoteUuid.value}/quantities`)
     } finally {
         generating.value = false
