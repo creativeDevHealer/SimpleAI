@@ -123,7 +123,7 @@ import SaveStatus from '@/components/quotes/SaveStatus.vue'
  */
 const route = useRoute()
 const router = useRouter()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const { showSnackbar } = useSnackbar()
 const store = useQuoteStore()
 const setBackButton = inject('setBackButton', null)
@@ -141,7 +141,10 @@ const typeIcon = computed(() => ({ standard: 'mdi-file-document-edit-outline', d
 
 const today = () => new Date().toISOString().slice(0, 10)
 const form = reactive(Object.fromEntries(FIELDS.map((f) => [f, ''])))
-form.locale = 'en'
+// A new quote is written in the language the user is working in. Without this
+// a Hebrew user got an English, left-to-right document unless they noticed the
+// toggle below — which is why a Hebrew quote came out with an LTR header.
+form.locale = locale.value === 'he' ? 'he' : 'en'
 form.unit_system = DEFAULT_UNIT_SYSTEM
 form.visit_date = today()
 form.quote_date = today()
