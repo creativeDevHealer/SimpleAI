@@ -139,8 +139,18 @@ class QuoteService
             $update['unit_system'] = $wanted;
         }
 
+        $newLocale = null;
+        if (array_key_exists('locale', $update) && $update['locale'] !== ($quote['locale'] ?? null)) {
+            $newLocale = (string) $update['locale'];
+        }
+
         $this->quotes->update((int) $quote['id'], $update);
         $this->touchRevision($quote);
+
+        if ($newLocale !== null) {
+            // Names only — nothing about the money changes with the language.
+            $this->applyLocale($this->quotes->find((int) $quote['id']), $newLocale);
+        }
 
         if ($newUnitSystem !== null) {
             // Recalculates the totals itself once every line has been converted.
@@ -167,6 +177,52 @@ class QuoteService
      *
      * @return array{drawing: bool, items: int}
      */
+    /**
+     * Re-reads the catalogue names when the document's language changes.
+     *
+     * A line's name is copied from the catalogue when quantities are generated,
+     * so a quote switched to Hebrew afterwards kept the English names until it
+     * was regenerated — what the client saw as material names being "pulled
+     * from the data in English". A line the user typed or renamed by hand is
+     * their wording and is never touched.
+     *
+     * @return int how many lines were renamed
+     */
+    public function applyLocale(array $quote, string $locale): int
+    {
+        $locale  = in_array($locale, self::LOCALES, true) ? $locale : 'en';
+        $renamed = 0;
+
+        foreach ($this->items->forQuote((int) $quote['id']) as $row) {
+            if (($row['source'] ?? '') !== 'drawing') {
+                continue;
+            }
+            if (in_array('name', $this->editedFields($row), true)) {
+                continue;
+            }
+
+            $listItemId = (int) ($row['price_list_item_id'] ?? 0);
+            if ($listItemId <= 0) {
+                continue;
+            }
+
+            $catalogItem = $this->listItems->find($listItemId);
+            if (!$catalogItem) {
+                continue;
+            }
+
+            $name = $this->itemName($catalogItem, $locale);
+            if ($name === '' || $name === (string) ($row['name'] ?? '')) {
+                continue;
+            }
+
+            $this->items->update((int) $row['id'], ['name' => $name]);
+            $renamed++;
+        }
+
+        return $renamed;
+    }
+
     public function applyUnitSystem(array $quote, ?string $unitSystem = null): array
     {
         $system = QuoteCalculator::normalizeUnitSystem($unitSystem ?? ($quote['unit_system'] ?? null));
