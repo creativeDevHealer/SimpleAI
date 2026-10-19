@@ -167,6 +167,8 @@ class QuotePricingService
             'margin_pct'       => (float) $item['margin_pct'],
             'min_price'        => (float) $item['min_price'],
             'calc_basis'       => $item['calc_basis'],
+            'finish_color'     => $item['finish_color'] ?? null,
+            'finish_texture'   => $item['finish_texture'] ?? null,
             'is_active'        => (int) $item['is_active'] === 1,
             'sort_order'       => (int) $item['sort_order'],
             'source_item_id'   => $item['source_item_id'] !== null ? (int) $item['source_item_id'] : null,

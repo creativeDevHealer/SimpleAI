@@ -368,6 +368,15 @@ class PriceListsController extends BaseApiController
         if (array_key_exists('calc_basis', $data)) {
             $fields['calc_basis'] = in_array($data['calc_basis'], QuoteCalculator::BASES, true) ? $data['calc_basis'] : 'auto';
         }
+        // How the finish looks in the 3D room view. Anything unrecognised
+        // means "work it out from the name", never an error.
+        if (array_key_exists('finish_color', $data)) {
+            $color = strtolower(trim((string) $data['finish_color']));
+            $fields['finish_color'] = preg_match('/^#[0-9a-f]{6}$/', $color) ? $color : null;
+        }
+        if (array_key_exists('finish_texture', $data)) {
+            $fields['finish_texture'] = in_array($data['finish_texture'], PriceListItemModel::FINISH_TEXTURES, true) ? $data['finish_texture'] : null;
+        }
         if (array_key_exists('is_active', $data)) {
             $fields['is_active'] = QuoteCalculator::truthy($data['is_active']) ? 1 : 0;
         }

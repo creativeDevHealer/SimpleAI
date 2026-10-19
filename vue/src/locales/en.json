@@ -2090,7 +2090,8 @@
       "drawing": "Drawing",
       "quantities": "Quantities",
       "quote": "Quote",
-      "pricing": "Pricing"
+      "pricing": "Pricing",
+      "view3d": "3D"
     },
     "saveState": {
       "saved": "Saved",
@@ -2528,6 +2529,23 @@
         "perimeter": "Perimeter",
         "volume": "Volume",
         "count": "Count"
+      },
+      "finishTexture": "Look in 3D",
+      "finishColor": "Colour in 3D",
+      "finishAuto": "Automatic (from the name)",
+      "finishReset": "Automatic",
+      "textures": {
+        "paint": "Paint",
+        "plaster": "Plaster",
+        "wood": "Wood",
+        "tile": "Tile",
+        "marble": "Marble",
+        "stone": "Stone",
+        "concrete": "Concrete",
+        "brick": "Brick / block",
+        "carpet": "Carpet",
+        "metal": "Metal",
+        "glass": "Glass"
       }
     },
     "scan": {
@@ -2691,6 +2709,46 @@
       "pdfOnly": "Please choose a PDF file",
       "readFailed": "The PDF couldn't be read",
       "noRooms": "No rooms were recognized on these pages."
+    },
+    "view3d": {
+      "title": "3D view",
+      "inside": "Inside 360°",
+      "overview": "Overview",
+      "dragHint": "Drag to look around",
+      "orbitHint": "Drag to turn, pinch to zoom",
+      "finishes": "Finishes",
+      "appliesTo": "Apply to:",
+      "scopeRoom": "This room",
+      "scopeAll": "All rooms",
+      "material": "Material",
+      "colour": "Colour",
+      "original": "Original",
+      "noMaterials": "No materials for this element in the price list.",
+      "estimate": "Estimated total",
+      "sinceOpened": "since you opened the view",
+      "updateQuote": "Update quote",
+      "quoteUpdated": "The quote was recalculated with the new finishes",
+      "fixDrawing": "The drawing has something to fix before the quote can be recalculated",
+      "share": "Save a picture",
+      "empty": "There is no room to show yet. Draw one, or measure it with AR, and it appears here in 3D.",
+      "emptyDraw": "Draw a room",
+      "emptyScan": "Measure with AR",
+      "noWebgl": "This device cannot show 3D.",
+      "palette": {
+        "white": "White",
+        "warmWhite": "Warm white",
+        "cream": "Cream",
+        "beige": "Beige",
+        "greige": "Greige",
+        "lightGrey": "Light grey",
+        "grey": "Grey",
+        "sage": "Sage",
+        "lightBlue": "Light blue",
+        "terracotta": "Terracotta",
+        "walnut": "Walnut",
+        "charcoal": "Charcoal",
+        "black": "Black"
+      }
     }
   },
   "invoices": {

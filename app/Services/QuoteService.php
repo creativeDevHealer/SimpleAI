@@ -486,6 +486,11 @@ class QuoteService
             if (isset($el['materialId']) && is_numeric($el['materialId']) && (int) $el['materialId'] > 0) {
                 $clean['materialId'] = (int) $el['materialId'];
             }
+            // A colour picked in the 3D view (paint shade, tile colour). It is
+            // how the surface looks, not what it costs: pricing ignores it.
+            if (isset($el['color']) && is_string($el['color']) && preg_match('/^#[0-9a-fA-F]{6}$/', $el['color'])) {
+                $clean['color'] = strtolower($el['color']);
+            }
             foreach (['label', 'note'] as $k) {
                 if (isset($el[$k]) && is_scalar($el[$k]) && trim((string) $el[$k]) !== '') {
                     $clean[$k] = $txt($el[$k]);
@@ -534,6 +539,25 @@ class QuoteService
             }
             if (isset($data['meta']['needs_review']) && is_array($data['meta']['needs_review'])) {
                 $meta['needs_review'] = array_values(array_map(static fn($v) => $txt($v, 300), array_slice(array_filter($data['meta']['needs_review'], 'is_scalar'), 0, 30)));
+            }
+            // What each AR room scan measured (vue/src/utils/arScanner.js
+            // roomScanMeta), kept so a scanned room stays traceable to its scan.
+            if (isset($data['meta']['ar_scans']) && is_array($data['meta']['ar_scans'])) {
+                $scans = [];
+                foreach (array_slice(array_values(array_filter($data['meta']['ar_scans'], 'is_array')), -20) as $scan) {
+                    $num  = static fn($k) => isset($scan[$k]) && is_numeric($scan[$k]) ? round((float) $scan[$k], 3) : null;
+                    $scans[] = [
+                        'source'                 => 'ar_room_scan',
+                        'method'                 => in_array($scan['method'] ?? null, ['arcore_planes', 'arcore_manual_corners', 'arkit'], true) ? $scan['method'] : null,
+                        'confidence'             => $num('confidence') !== null ? max(0.0, min(1.0, $num('confidence'))) : null,
+                        'corners'                => (int) ($scan['corners'] ?? 0),
+                        'openings'               => (int) ($scan['openings'] ?? 0),
+                        'wall_height_m'          => $num('wall_height_m'),
+                        'device_supports_depth'  => !empty($scan['device_supports_depth']),
+                        'scanned_at'             => $txt($scan['scanned_at'] ?? '', 40),
+                    ];
+                }
+                $meta['ar_scans'] = $scans;
             }
             $out['meta'] = $meta;
         }

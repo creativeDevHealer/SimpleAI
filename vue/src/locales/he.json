@@ -2090,7 +2090,8 @@
       "drawing": "שרטוט",
       "quantities": "כמויות",
       "quote": "הצעה",
-      "pricing": "תמחור"
+      "pricing": "תמחור",
+      "view3d": "תלת-ממד"
     },
     "saveState": {
       "saved": "נשמר",
@@ -2528,6 +2529,23 @@
         "perimeter": "היקף",
         "volume": "נפח",
         "count": "כמות"
+      },
+      "finishTexture": "מראה בתלת-ממד",
+      "finishColor": "צבע בתלת-ממד",
+      "finishAuto": "אוטומטי (לפי השם)",
+      "finishReset": "אוטומטי",
+      "textures": {
+        "paint": "צבע",
+        "plaster": "טיח",
+        "wood": "עץ",
+        "tile": "אריחים",
+        "marble": "שיש",
+        "stone": "אבן",
+        "concrete": "בטון",
+        "brick": "לבנים / בלוקים",
+        "carpet": "שטיח",
+        "metal": "מתכת",
+        "glass": "זכוכית"
       }
     },
     "scan": {
@@ -2691,6 +2709,46 @@
       "pdfOnly": "יש לבחור קובץ PDF",
       "readFailed": "לא ניתן היה לקרוא את ה-PDF",
       "noRooms": "לא זוהו חדרים בעמודים האלה."
+    },
+    "view3d": {
+      "title": "תצוגת תלת-ממד",
+      "inside": "פנים 360°",
+      "overview": "מבט על",
+      "dragHint": "גררו כדי להסתכל מסביב",
+      "orbitHint": "גררו לסיבוב, צבטו לזום",
+      "finishes": "גימורים",
+      "appliesTo": "החל על:",
+      "scopeRoom": "החדר הזה",
+      "scopeAll": "כל החדרים",
+      "material": "חומר",
+      "colour": "צבע",
+      "original": "מקורי",
+      "noMaterials": "אין חומרים לרכיב הזה במחירון.",
+      "estimate": "סה\"כ משוער",
+      "sinceOpened": "מאז פתיחת התצוגה",
+      "updateQuote": "עדכון הצעת המחיר",
+      "quoteUpdated": "הצעת המחיר חושבה מחדש עם הגימורים החדשים",
+      "fixDrawing": "יש בשרטוט משהו לתקן לפני שאפשר לחשב מחדש את הצעת המחיר",
+      "share": "שמירת תמונה",
+      "empty": "עדיין אין חדר להציג. שרטטו חדר או מדדו אותו ב-AR, והוא יופיע כאן בתלת-ממד.",
+      "emptyDraw": "שרטוט חדר",
+      "emptyScan": "מדידה ב-AR",
+      "noWebgl": "המכשיר הזה לא יכול להציג תלת-ממד.",
+      "palette": {
+        "white": "לבן",
+        "warmWhite": "לבן חם",
+        "cream": "שמנת",
+        "beige": "בז'",
+        "greige": "גרייג'",
+        "lightGrey": "אפור בהיר",
+        "grey": "אפור",
+        "sage": "ירוק מרווה",
+        "lightBlue": "תכלת",
+        "terracotta": "טרקוטה",
+        "walnut": "אגוז",
+        "charcoal": "פחם",
+        "black": "שחור"
+      }
     }
   },
   "invoices": {

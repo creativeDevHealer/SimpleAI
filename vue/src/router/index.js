@@ -492,6 +492,12 @@ const routes = [
     meta: { title: "inspectoAI |Drawing", requiresAuth: true, hideBottomNavigation: true },
   },
   {
+    path: "/quotes/:quoteId/3d",
+    name: "QuoteView3D",
+    component: () => import("../views/quotes/QuoteView3D.vue"),
+    meta: { title: "inspectoAI |3D View", requiresAuth: true, hideBottomNavigation: true },
+  },
+  {
     path: "/quotes/:quoteId/quantities",
     name: "QuoteQuantities",
     component: () => import("../views/quotes/QuoteQuantities.vue"),

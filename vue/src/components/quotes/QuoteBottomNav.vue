@@ -17,7 +17,7 @@ import { useI18n } from 'vue-i18n'
 
 /**
  * Bottom navigation inside a quote (simpleai.pdf, chapter 2):
- * drawing (3.1) → quantities (3.2) → quote (3.4) → price settings (3.6).
+ * drawing (3.1) → 3D view → quantities (3.2) → quote (3.4) → price settings (3.6).
  */
 const props = defineProps({
     quoteUuid: { type: String, required: true },
@@ -33,6 +33,7 @@ const { t } = useI18n()
 
 const tabs = computed(() => [
     { key: 'drawing', icon: 'mdi-draw', label: t('quotes.nav.drawing'), path: 'drawing' },
+    { key: 'view3d', icon: 'mdi-rotate-3d-variant', label: t('quotes.nav.view3d'), path: '3d' },
     {
         key: 'quantities',
         icon: 'mdi-format-list-numbered',
