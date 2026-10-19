@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- ARCore needs the camera. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+
+    <!-- "AR Optional" setup: the app still installs and runs on phones with no
+         ARCore support, so Google Play must NOT filter those devices out. The
+         plugin's isSupported() is what gates the feature at runtime. -->
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.ar" android:required="false" />
+
+    <application>
+        <!-- tools:replace guards against a higher-priority manifest (or a
+             future ARCore AAR) declaring this as "required", which would turn
+             the app into an AR Required app and get it filtered on Play. -->
+        <meta-data
+            android:name="com.google.ar.core"
+            android:value="optional"
+            tools:replace="android:value" />
+
+        <activity
+            android:name="com.simpleai.arroomscanner.ARRoomScanActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|density|smallestScreenSize|uiMode|navigation|locale"
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.AppCompat.NoActionBar" />
+    </application>
+</manifest>

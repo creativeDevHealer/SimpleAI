@@ -1,0 +1,20 @@
+# Gradle output for this library module. vue/.gitignore only anchors
+# "android/build" to vue/android, so this module needs its own rule or its 9 MB
+# of build intermediates would be committed.
+android/build/
+android/.gradle/
+android/local.properties
+
+node_modules/
+
+# dist/ MUST be committed. This package is consumed as a "file:" dependency
+# with no install-time build step, so the compiled JS and the .d.ts files have
+# to be in the repository for `npm install` and the Vite build to resolve the
+# plugin. Run `npm run build` in this directory after changing anything under
+# src/.
+#
+# vue/.gitignore carries a bare, unanchored "dist" rule that matches a dist
+# directory at any depth, so this negation is what keeps the built plugin
+# tracked. Rules in a deeper .gitignore win, and un-excluding the directory
+# itself is what lets git descend into it.
+!dist/

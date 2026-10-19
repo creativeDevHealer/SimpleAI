@@ -1,5 +1,5 @@
 <template>
-    <div class="qs" :style="{ paddingBottom: `${110 + bottomInset}px` }">
+    <div class="qs" :class="{ 'qs--ar': step === 'ar' }" :style="{ paddingBottom: `${110 + bottomInset}px` }">
         <div v-if="!store.quote" class="qs-center"><v-progress-circular indeterminate color="primary" /></div>
 
         <!-- 4.2 / scan screen 1 — choose the space -->
@@ -21,6 +21,10 @@
             </div>
             <div class="qs-device"><v-icon size="16">mdi-cellphone-information</v-icon>{{ $t('quotes.scan.deviceStandard') }}</div>
             <v-btn class="qs-primary" size="large" rounded="lg" block @click="beginCapture">{{ $t('quotes.scan.start') }}</v-btn>
+            <v-btn v-if="arAvailable" class="mt-2" variant="tonal" color="primary" prepend-icon="mdi-augmented-reality" block
+                :loading="arBusy" @click="scanRoomWithAR">
+                {{ $t('quotes.scan.arStart') }}
+            </v-btn>
             <button type="button" class="qs-skip" @click="router.push(`/quotes/${uuid}/drawing`)">{{ $t('quotes.scan.skipToManual') }}</button>
         </section>
 
@@ -43,6 +47,15 @@
             <div v-if="currentShot" class="qs-guide">
                 <v-icon>mdi-account-voice</v-icon>
                 <span>{{ $t(`quotes.scan.shots.${currentShot.key}.guide`) }}</span>
+            </div>
+
+            <div v-if="arAvailable" class="qs-ar-entry">
+                <div>
+                    <strong>{{ $t('quotes.scan.arTitle') }}</strong>
+                    <p>{{ $t('quotes.scan.arHint') }}</p>
+                </div>
+                <v-btn variant="tonal" color="primary" prepend-icon="mdi-augmented-reality" :loading="arBusy"
+                    @click="scanRoomWithAR">{{ $t('quotes.scan.arButton') }}</v-btn>
             </div>
 
             <div class="qs-shots">
@@ -85,6 +98,7 @@
             </div>
             <p v-if="!canFinish" class="qs-note">{{ $t('quotes.scan.needMore') }}</p>
         </section>
+
 
         <!-- Scan screen 3 — the user's description -->
         <section v-else class="qs-card">
@@ -134,6 +148,7 @@ import { useQuoteStore } from '@/stores/quote'
 import { useSnackbar } from '@/composables/useSnackbar'
 import { useOnline } from '@/composables/useOnline'
 import { useSpeechToText } from '@/composables/useSpeechToText'
+import { cancelRoomScan, checkRoomScanSupport, roomScanMeta, roomScanToElements, scanRoom } from '@/utils/arScanner'
 import { extractVideoFrames, pickFile, takePhoto } from '@/utils/mediaCapture'
 import QuoteBottomNav from '@/components/quotes/QuoteBottomNav.vue'
 
@@ -142,8 +157,8 @@ import QuoteBottomNav from '@/components/quotes/QuoteBottomNav.vue'
  * with guidance (4.2.1), describe the materials by voice or text, and let the
  * AI build the drawing (shown on 4.2.2).
  *
- * The spec's live AR scan needs native ARKit/ARCore; in this app the capture
- * is guided photos or a walk-through video that the AI reads afterwards.
+ * Native AR capture is used when the device supports it. The guided photo and
+ * video flow remains the fallback for unsupported devices.
  */
 defineProps({ bottomInset: { type: Number, default: 0 } })
 
@@ -162,6 +177,8 @@ const spaceMode = ref('room')
 const uploading = ref(null)
 const analysing = ref(false)
 const description = ref('')
+const arSupport = ref(null)
+const arBusy = ref(false)
 
 const modes = [
     { key: 'full', icon: 'mdi-home-floor-plan' },
@@ -182,6 +199,9 @@ const scanImages = computed(() => store.attachmentFiles.filter((a) => a.kind ===
 const videoFrames = computed(() => store.attachmentFiles.filter((a) => a.kind === 'video_frame'))
 const photosFor = (key) => store.attachmentFiles.filter((a) => a.kind === 'photo' && a.meta?.step === key)
 const doneShot = (key) => photosFor(key).length > 0 || videoFrames.value.length >= 4
+// The device's real ARCore capability — the button simply isn't offered where
+// a scan cannot run, rather than offered and then failing.
+const arAvailable = computed(() => !!arSupport.value?.supported)
 
 const currentShot = computed(() => shots.value.find((s) => s.required && !doneShot(s.key)) || shots.value.find((s) => !doneShot(s.key)) || null)
 const progress = computed(() => {
@@ -252,6 +272,71 @@ async function captureVideo() {
     }
 }
 
+/**
+ * Measure the room with ARCore and put it straight into the drawing.
+ *
+ * The native scan has the user tap each floor corner and mark the doors and
+ * windows; the result is real geometry in metres, so it becomes walls, floor,
+ * ceiling and openings exactly like a hand-drawn room. The user lands on the
+ * drawing screen to review and adjust it — measurements are a starting point,
+ * not something to price unchecked.
+ */
+async function scanRoomWithAR() {
+    if (!arAvailable.value) {
+        showSnackbar(t('quotes.scan.arUnavailable'), 'warning')
+        return
+    }
+    arBusy.value = true
+    try {
+        const result = await scanRoom({ wallHeightM: store.typesByCode?.wall?.default_height })
+
+        const drawing = store.drawing || { version: 1, unitSystem: store.unitSystem, elements: [], notes: [], meta: {} }
+        const added = roomScanToElements(result, {
+            types: store.elementTypes,
+            elements: drawing.elements || [],
+            defaultMaterial: (code) => store.materialsByType[code]?.[0]?.id ?? null,
+            labels: {
+                room: t('quotes.drawing.roomDefault'),
+                wall: t('quotes.drawing.wallDefault'),
+                floor: t('quotes.drawing.floorDefault'),
+                ceiling: t('quotes.drawing.ceilingDefault'),
+            },
+        })
+        if (!added.length) throw new Error(t('quotes.scan.arNoRoom'))
+
+        store.setDrawing({
+            ...drawing,
+            elements: [...(drawing.elements || []), ...added],
+            meta: { ...(drawing.meta || {}), ar_scans: [...(drawing.meta?.ar_scans || []), roomScanMeta(result)] },
+        })
+        await store.saveDrawingNow()
+
+        const openings = (result.openings || []).length
+        showSnackbar(t('quotes.scan.arScanned', { corners: result.corners.length, openings }), 'success')
+        router.push(`/quotes/${uuid.value}/drawing`)
+    } catch (e) {
+        // Closing the scan is a choice, not a failure.
+        if (e?.code === 'CANCELLED' || e?.message === 'CANCELLED') return
+        showSnackbar(arErrorMessage(e), 'error')
+    } finally {
+        arBusy.value = false
+    }
+}
+
+/** The plugin rejects with a code; turn the ones a user can act on into words. */
+function arErrorMessage(e) {
+    const code = e?.code || e?.message
+    const known = {
+        ARCORE_NOT_INSTALLED: 'arErrors.notInstalled',
+        ARCORE_TOO_OLD: 'arErrors.tooOld',
+        DEVICE_NOT_CAPABLE: 'arErrors.notCapable',
+        CAMERA_UNAVAILABLE: 'arErrors.camera',
+        PERMISSION_DENIED: 'arErrors.permission',
+        TRACKING_FAILED: 'arErrors.tracking',
+    }
+    return known[code] ? t(`quotes.scan.${known[code]}`) : t('quotes.scan.arFailed')
+}
+
 async function removeAttachment(a) {
     await store.deleteAttachment(a.uuid)
 }
@@ -263,7 +348,11 @@ async function restart() {
 
 function addPhrase(group, m) {
     const phrase = `${group}: ${materialName(m)}`
-    description.value = description.value ? `${description.value.trim()}\n${phrase}` : phrase
+    appendDescription(phrase)
+}
+
+function appendDescription(line) {
+    description.value = description.value ? `${description.value.trim()}\n${line}` : line
 }
 
 function toggleVoice() {
@@ -276,10 +365,12 @@ function toggleVoice() {
 async function analyse() {
     speech.stop()
     analysing.value = true
+    const arNotes = scanImages.value.map((a) => a.meta?.ar_summary).filter(Boolean)
+    const combinedDescription = [description.value, ...arNotes.filter((note) => !description.value.includes(note))].filter(Boolean).join('\n')
     const result = await store.aiTakeoff({
         source: 'photos',
         space_mode: spaceMode.value,
-        description: description.value,
+        description: combinedDescription,
         attachment_uuids: scanImages.value.map((a) => a.uuid),
     })
     analysing.value = false
@@ -301,8 +392,12 @@ onMounted(async () => {
     }
     spaceMode.value = store.drawing?.meta?.space_mode || 'room'
     if (scanImages.value.length) step.value = 'capture'
+    arSupport.value = await checkRoomScanSupport()
 })
-onBeforeUnmount(() => setBackButton?.(false, null))
+onBeforeUnmount(() => {
+    if (arBusy.value) cancelRoomScan()
+    setBackButton?.(false, null)
+})
 </script>
 
 <style scoped>
@@ -310,6 +405,13 @@ onBeforeUnmount(() => setBackButton?.(false, null))
     max-width: 640px;
     margin: 0 auto;
     padding: 16px 12px 0;
+}
+
+.qs--ar {
+    max-width: none;
+    min-height: calc(100vh - 120px);
+    padding: 0 !important;
+    background: transparent;
 }
 
 .qs-center {
@@ -562,6 +664,29 @@ onBeforeUnmount(() => setBackButton?.(false, null))
 }
 
 .qs-video .v-btn {
+    text-transform: none;
+    flex-shrink: 0;
+}
+
+.qs-ar-entry {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 12px 0;
+    padding: 12px;
+    border: 1px solid #bfdbfe;
+    border-radius: 12px;
+    background: #eef6ff;
+}
+
+.qs-ar-entry p {
+    margin: 2px 0 0;
+    font-size: 12.5px;
+    color: #1d4ed8;
+}
+
+.qs-ar-entry .v-btn {
     text-transform: none;
     flex-shrink: 0;
 }

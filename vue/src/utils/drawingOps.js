@@ -87,6 +87,74 @@ export function makeRoom(a, b, { types = [], elements = [], defaultMaterial = nu
   return out;
 }
 
+/**
+ * The same room, built from an arbitrary polygon instead of a rectangle.
+ *
+ * A room measured with AR comes back as the corners the user walked, which is
+ * rarely four and rarely square, so `makeRoom`'s rectangle cannot represent it.
+ * Everything else follows makeRoom exactly: one wall per edge sharing its
+ * corners with its neighbours, a floor, a ceiling when the catalog has one, and
+ * the same ids, labels, thickness and material rules.
+ *
+ * Coordinates are metres, like every other drawing in the app.
+ */
+export function makeRoomFromPolygon(corners, { types = [], elements = [], defaultMaterial = null, labels = {}, height = null } = {}) {
+  const points = (corners || [])
+    .filter((p) => Array.isArray(p) && Number.isFinite(Number(p[0])) && Number.isFinite(Number(p[1])))
+    .map((p) => [Number(p[0]), Number(p[1])]);
+  if (points.length < 3) return [];
+
+  const byCode = Object.fromEntries(types.map((t) => [t.code, t]));
+  const wallHeight = Number(height) > 0
+    ? Number(height)
+    : Number(byCode.room?.default_height || byCode.wall?.default_height || 2.438);
+
+  const roomId = newElementId("room");
+  const number = elements.filter((e) => e.type === "room").length + 1;
+
+  const out = [{ id: roomId, type: "room", label: `${labels.room || "Room"} ${number}`, points, height: wallHeight }];
+
+  points.forEach((corner, i) => {
+    out.push(
+      withMaterial(
+        {
+          id: newElementId("wall"),
+          type: "wall",
+          room: roomId,
+          label: `${labels.wall || "Wall"} ${wallLetter(i)}`,
+          points: [corner, points[(i + 1) % points.length]],
+          height: wallHeight,
+          thickness: 0.12,
+        },
+        defaultMaterial,
+      ),
+    );
+  });
+
+  for (const surface of ["floor", "ceiling"]) {
+    const type = byCode[surface];
+    if (types.length && (!type || type.is_active === false)) continue;
+    out.push(
+      withMaterial(
+        { id: newElementId(surface), type: surface, room: roomId, label: labels[surface] || surface[0].toUpperCase() + surface.slice(1), points },
+        defaultMaterial,
+      ),
+    );
+  }
+  return out;
+}
+
+/** A, B, … Z, then AA, AB — so a 30-corner room still labels every wall. */
+function wallLetter(index) {
+  let label = "";
+  let n = index;
+  do {
+    label = String.fromCharCode(65 + (n % 26)) + label;
+    n = Math.floor(n / 26) - 1;
+  } while (n >= 0);
+  return label;
+}
+
 /** Move every vertex sitting on one of the `from` points to its `to` point. */
 export function moveLinked(elements, moves, { tolerance = VERTEX_TOLERANCE } = {}) {
   if (!moves.length) return elements;
