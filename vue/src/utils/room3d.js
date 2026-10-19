@@ -569,6 +569,8 @@ export function createRoomViewer(host, { onPick, onInteract } = {}) {
   let disposed = false;
   // Pinch / wheel while standing inside: <1 narrows the lens, >1 widens it.
   let lens = 1;
+  // Pixels at the bottom covered by the page's own panel.
+  let insetBottom = 0;
 
   // About 76° across whatever the screen shape, so a phone held upright still
   // sees a room rather than a strip of one wall.
@@ -584,7 +586,13 @@ export function createRoomViewer(host, { onPick, onInteract } = {}) {
     renderer.setSize(w, h, false);
     renderer.domElement.style.width = "100%";
     renderer.domElement.style.height = "100%";
-    camera.aspect = w / h;
+    // With a panel over the bottom, render as if the picture were taller and
+    // show its lower part: the centre of view then sits in the middle of what
+    // is still visible, instead of behind the panel.
+    const inset = Math.min(insetBottom, h * 0.6);
+    camera.aspect = w / (h + inset);
+    if (inset > 0) camera.setViewOffset(w, h + inset, 0, inset, w, h);
+    else camera.clearViewOffset();
     if (mode === "inside" && !tween) camera.fov = insideFov();
     camera.updateProjectionMatrix();
   }
@@ -785,6 +793,13 @@ export function createRoomViewer(host, { onPick, onInteract } = {}) {
         lines.applyMatrix4(mesh.matrixWorld);
         highlight.add(lines);
       }
+    },
+    /** How many pixels at the bottom the page covers (its finishes panel). */
+    setInset(px) {
+      const next = Math.max(0, Math.round(Number(px) || 0));
+      if (next === insetBottom) return;
+      insetBottom = next;
+      resize();
     },
     get roomId() {
       return roomId;

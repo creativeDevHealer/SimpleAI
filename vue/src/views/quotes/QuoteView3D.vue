@@ -60,29 +60,29 @@
                 </transition>
 
                 <!-- Finishes: what the room is dressed in, and what it costs -->
-                <div v-if="canEdit && tabs.length" class="q3-panel" :class="{ 'q3-panel--closed': !panelOpen }">
+                <div v-if="canEdit && tabs.length" ref="panelRef" class="q3-panel" :class="{ 'q3-panel--closed': !panelOpen }">
                     <button type="button" class="q3-grip" :aria-label="$t('quotes.view3d.finishes')" @click="panelOpen = !panelOpen">
                         <v-icon size="18">{{ panelOpen ? 'mdi-chevron-down' : 'mdi-chevron-up' }}</v-icon>
                         <span>{{ $t('quotes.view3d.finishes') }}</span>
                     </button>
 
                     <template v-if="panelOpen">
-                        <div class="q3-scope">
-                            <span class="q3-scope-label">{{ $t('quotes.view3d.appliesTo') }}</span>
-                            <button v-if="picked" type="button" class="q3-chip" :class="{ 'q3-chip--on': scope === 'element' }" @click="scope = 'element'">
-                                <v-icon size="14">mdi-cursor-default-click-outline</v-icon>{{ pickedLabel }}
-                            </button>
-                            <button v-if="rooms.length" type="button" class="q3-chip" :class="{ 'q3-chip--on': scope === 'room' }" @click="scope = 'room'">
-                                {{ currentRoomLabel }}
-                            </button>
-                            <button type="button" class="q3-chip" :class="{ 'q3-chip--on': scope === 'all' }" @click="scope = 'all'">
-                                {{ $t('quotes.view3d.scopeAll') }}
-                            </button>
-                        </div>
-
-                        <div class="q3-kinds">
-                            <button type="button" class="q3-kind" :class="{ 'q3-kind--on': kind === 'material' }" @click="kind = 'material'">{{ $t('quotes.view3d.material') }}</button>
-                            <button type="button" class="q3-kind" :class="{ 'q3-kind--on': kind === 'color' }" @click="kind = 'color'">{{ $t('quotes.view3d.colour') }}</button>
+                        <div class="q3-row">
+                            <div class="q3-scope" :aria-label="$t('quotes.view3d.appliesTo')">
+                                <button v-if="picked" type="button" class="q3-chip" :class="{ 'q3-chip--on': scope === 'element' }" @click="scope = 'element'">
+                                    <v-icon size="13">mdi-cursor-default-click-outline</v-icon>{{ pickedLabel }}
+                                </button>
+                                <button v-if="rooms.length" type="button" class="q3-chip" :class="{ 'q3-chip--on': scope === 'room' }" @click="scope = 'room'">
+                                    {{ currentRoomLabel }}
+                                </button>
+                                <button type="button" class="q3-chip" :class="{ 'q3-chip--on': scope === 'all' }" @click="scope = 'all'">
+                                    {{ $t('quotes.view3d.scopeAll') }}
+                                </button>
+                            </div>
+                            <div class="q3-kinds">
+                                <button type="button" class="q3-kind" :class="{ 'q3-kind--on': kind === 'material' }" @click="kind = 'material'">{{ $t('quotes.view3d.material') }}</button>
+                                <button type="button" class="q3-kind" :class="{ 'q3-kind--on': kind === 'color' }" @click="kind = 'color'">{{ $t('quotes.view3d.colour') }}</button>
+                            </div>
                         </div>
 
                         <div class="q3-swatches">
@@ -124,7 +124,7 @@
                                 {{ delta > 0 ? '+' : '−' }}{{ money(Math.abs(delta)) }} {{ $t('quotes.view3d.sinceOpened') }}
                             </div>
                         </div>
-                        <v-btn color="primary" variant="flat" rounded="pill" :loading="updating" prepend-icon="mdi-calculator-variant-outline" @click="updateQuote">
+                        <v-btn color="primary" variant="flat" rounded="pill" size="small" class="q3-update" :loading="updating" prepend-icon="mdi-calculator-variant-outline" @click="updateQuote">
                             {{ $t('quotes.view3d.updateQuote') }}
                         </v-btn>
                     </div>
@@ -172,6 +172,7 @@ const setBackButton = inject('setBackButton', null)
 
 const quoteUuid = computed(() => String(route.params.quoteId))
 const hostRef = ref(null)
+const panelRef = ref(null)
 const viewer = shallowRef(null)
 const room3d = shallowRef(null)
 const noWebgl = ref(false)
@@ -310,10 +311,16 @@ function modelContext() {
     return { itemsById: store.itemsById, typeGeometry: store.typeGeometry }
 }
 
+// Both the mount and the drawing arriving can start the viewer; the import
+// in between is async, so a flag (not `viewer`) is what keeps it to one.
+let starting = false
+
 async function startViewer() {
-    if (viewer.value || !hostRef.value || !hasModel.value) return
+    if (starting || viewer.value || !hostRef.value || !hasModel.value) return
+    starting = true
     try {
         room3d.value = await import('@/utils/room3d')
+        if (!hostRef.value) return
         viewer.value = room3d.value.createRoomViewer(hostRef.value, {
             onPick,
             onInteract: () => { showHint.value = false },
@@ -421,8 +428,20 @@ onBeforeRouteLeave(async () => {
     await store.saveAll()
 })
 
+// The panel covers the bottom of the picture; the viewer centres the view in
+// what is left above it.
+const panelObserver = typeof ResizeObserver !== 'undefined'
+    ? new ResizeObserver(() => viewer.value?.setInset(panelRef.value ? panelRef.value.offsetHeight + 10 : 0))
+    : null
+watch([panelRef, viewer], ([panel], [oldPanel]) => {
+    if (oldPanel && oldPanel !== panel) panelObserver?.unobserve(oldPanel)
+    if (panel) panelObserver?.observe(panel)
+    viewer.value?.setInset(panel ? panel.offsetHeight + 10 : 0)
+})
+
 onBeforeUnmount(() => {
     setBackButton?.(false, null)
+    panelObserver?.disconnect()
     viewer.value?.dispose()
     viewer.value = null
 })
@@ -627,8 +646,8 @@ onBeforeUnmount(() => {
     inset-inline: 10px;
     max-width: 720px;
     margin-inline: auto;
-    border-radius: 20px;
-    padding: 4px 12px 10px;
+    border-radius: 18px;
+    padding: 0 10px 8px;
 }
 
 .q3-grip {
@@ -637,7 +656,7 @@ onBeforeUnmount(() => {
     justify-content: center;
     gap: 4px;
     width: 100%;
-    padding: 2px 0 4px;
+    padding: 3px 0 2px;
     border: none;
     background: none;
     font-size: 12px;
@@ -646,27 +665,29 @@ onBeforeUnmount(() => {
     cursor: pointer;
 }
 
-.q3-scope {
+.q3-row {
     display: flex;
     align-items: center;
-    gap: 6px;
-    overflow-x: auto;
-    scrollbar-width: none;
+    justify-content: space-between;
+    gap: 8px;
     padding-bottom: 6px;
 }
 
-.q3-scope-label {
-    font-size: 12px;
-    color: #6b7280;
-    flex-shrink: 0;
+.q3-scope {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
 }
 
 .q3-chip {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: 3px;
     flex-shrink: 0;
-    padding: 3px 10px;
+    padding: 2px 9px;
     border: 1px solid #d1d5db;
     border-radius: 999px;
     background: rgba(255, 255, 255, 0.7);
@@ -683,13 +704,12 @@ onBeforeUnmount(() => {
 
 .q3-kinds {
     display: flex;
-    justify-content: center;
-    gap: 4px;
-    margin-bottom: 6px;
+    flex-shrink: 0;
+    gap: 2px;
 }
 
 .q3-kind {
-    padding: 2px 12px;
+    padding: 2px 9px;
     border: none;
     border-radius: 999px;
     background: none;
@@ -706,11 +726,11 @@ onBeforeUnmount(() => {
 
 .q3-swatches {
     display: flex;
-    gap: 10px;
+    gap: 6px;
     overflow-x: auto;
     padding: 2px 2px 6px;
     scrollbar-width: none;
-    min-height: 96px;
+    min-height: 78px;
 }
 
 .q3-muted {
@@ -723,9 +743,9 @@ onBeforeUnmount(() => {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 3px;
+    gap: 2px;
     flex-shrink: 0;
-    width: 74px;
+    width: 66px;
     border: none;
     background: none;
     padding: 0;
@@ -738,8 +758,8 @@ onBeforeUnmount(() => {
 }
 
 .q3-swatch-img {
-    width: 52px;
-    height: 52px;
+    width: 42px;
+    height: 42px;
     border-radius: 50%;
     background-size: cover;
     background-position: center;
@@ -758,14 +778,14 @@ onBeforeUnmount(() => {
 }
 
 .q3-swatch-name {
-    font-size: 11px;
-    line-height: 1.2;
+    max-width: 100%;
+    font-size: 10.5px;
+    line-height: 1.25;
     color: #111827;
     text-align: center;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
+    white-space: nowrap;
     overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .q3-swatch-price {
@@ -791,7 +811,7 @@ onBeforeUnmount(() => {
     gap: 4px;
     flex: 1;
     flex-shrink: 0;
-    padding: 6px 10px;
+    padding: 5px 8px;
     border: none;
     border-radius: 999px;
     background: none;
@@ -813,16 +833,16 @@ onBeforeUnmount(() => {
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    margin-top: 8px;
+    margin-top: 6px;
 }
 
 .q3-price-label {
-    font-size: 11px;
+    font-size: 10.5px;
     color: #6b7280;
 }
 
 .q3-price-total {
-    font-size: 18px;
+    font-size: 16px;
     font-weight: 700;
     color: #111827;
     line-height: 1.2;
