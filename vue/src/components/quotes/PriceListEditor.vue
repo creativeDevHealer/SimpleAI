@@ -92,16 +92,6 @@
                             <v-text-field v-model.number="form.waste_pct" type="number" min="0" step="0.5" suffix="%" :label="$t('quotes.boq.waste')" v-bind="fieldProps" />
                             <v-text-field v-model.number="form.min_price" type="number" min="0" step="1" :label="$t('quotes.boq.minimumPrice')" v-bind="fieldProps" />
                             <v-text-field v-model="form.sku" :label="$t('quotes.pricing.sku')" v-bind="fieldProps" />
-                            <v-select v-model="form.finish_texture" :items="textureOptions" :label="$t('quotes.pricing.finishTexture')" clearable
-                                :placeholder="$t('quotes.pricing.finishAuto')" persistent-placeholder v-bind="fieldProps" />
-                        </div>
-                        <!-- How the material looks in the 3D room view -->
-                        <div class="ple-finish">
-                            <span>{{ $t('quotes.pricing.finishColor') }}</span>
-                            <input type="color" class="ple-finish-input" :value="form.finish_color || '#ffffff'" :disabled="!canEdit"
-                                :aria-label="$t('quotes.pricing.finishColor')" @input="form.finish_color = $event.target.value">
-                            <span v-if="!form.finish_color" class="ple-muted">{{ $t('quotes.pricing.finishAuto') }}</span>
-                            <v-btn v-else-if="canEdit" size="x-small" variant="text" @click="form.finish_color = null">{{ $t('quotes.pricing.finishReset') }}</v-btn>
                         </div>
                         <v-textarea v-model="form.description" rows="2" auto-grow :label="$t('quotes.boq.description')" v-bind="fieldProps" class="mt-2" />
                         <div class="ple-sale">
@@ -127,7 +117,6 @@ import { useSnackbar } from '@/composables/useSnackbar'
 import { PriceListApi } from '@/services/QuoteService'
 import { BASES, UNITS, normalizeRules, salePrice } from '@/utils/quoteCalc'
 import { formatMoney, unitLabel } from '@/utils/quoteUnits'
-import { FINISH_TEXTURES } from '@/utils/finishes'
 
 /**
  * Screen 3.6 — price lists, materials and drawing data. Used by the admin for
@@ -167,7 +156,6 @@ const listTypes = computed(() => ['standard', 'contractor', 'business', 'region'
 const unitSystems = computed(() => [{ title: t('quotes.details.imperial'), value: 'imperial' }, { title: t('quotes.details.metric'), value: 'metric' }])
 const unitOptions = computed(() => Object.keys(UNITS).map((u) => ({ title: `${unitLabel(u, props.locale)} (${u})`, value: u })))
 const basisOptions = computed(() => BASES.map((b) => ({ title: t(`quotes.pricing.bases.${b}`), value: b })))
-const textureOptions = computed(() => FINISH_TEXTURES.map((code) => ({ title: t(`quotes.pricing.textures.${code}`), value: code })))
 
 const selectedTypeObj = computed(() => elementTypes.value.find((tp) => tp.code === selectedType.value))
 const materials = computed(() => items.value.filter((i) => i.element_type === selectedType.value))
@@ -262,7 +250,6 @@ async function saveMaterial() {
     const payload = {
         name_en: form.value.name_en, name_he: form.value.name_he, sku: form.value.sku, description: form.value.description,
         unit: form.value.unit, calc_basis: form.value.calc_basis,
-        finish_color: form.value.finish_color || null, finish_texture: form.value.finish_texture || null,
         material_price: form.value.material_price, labor_price: form.value.labor_price, equipment_price: form.value.equipment_price,
         margin_pct: form.value.margin_pct, waste_pct: form.value.waste_pct, min_price: form.value.min_price,
     }
@@ -474,25 +461,6 @@ defineExpose({ reload: load })
     font-size: 12px;
     color: #4b5563;
     white-space: nowrap;
-}
-
-.ple-finish {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-top: 8px;
-    font-size: 13px;
-    color: #374151;
-}
-
-.ple-finish-input {
-    width: 36px;
-    height: 28px;
-    padding: 0;
-    border: 1px solid #d1d5db;
-    border-radius: 6px;
-    background: none;
-    cursor: pointer;
 }
 
 .ple-sale {

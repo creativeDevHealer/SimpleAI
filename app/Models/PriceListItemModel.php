@@ -13,9 +13,6 @@ class PriceListItemModel extends Model
     protected $primaryKey = 'id';
     protected $useAutoIncrement = true;
 
-    /** Patterns the 3D room view can draw a finish with (vue/src/utils/finishes.js). */
-    public const FINISH_TEXTURES = ['paint', 'plaster', 'wood', 'tile', 'marble', 'stone', 'concrete', 'brick', 'carpet', 'metal', 'glass'];
-
     protected $allowedFields = [
         'uuid',
         'price_list_id',
@@ -32,8 +29,6 @@ class PriceListItemModel extends Model
         'margin_pct',
         'min_price',
         'calc_basis',
-        'finish_color',
-        'finish_texture',
         'is_active',
         'sort_order',
         'source_item_id',
