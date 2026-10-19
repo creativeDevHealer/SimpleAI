@@ -35,7 +35,11 @@
                 <p>{{ $t('quotes.view3d.noWebgl') }}</p>
             </div>
 
-            <template v-if="hasModel && !noWebgl">
+            <div v-if="hasModel && !noWebgl && !ready" class="q3-center"><v-progress-circular indeterminate color="primary" /></div>
+
+            <!-- Controls only once the model is built: a finish picked before
+                 the rooms are known would land on every room. -->
+            <template v-if="hasModel && !noWebgl && ready">
                 <!-- View mode and rooms, over the picture -->
                 <div class="q3-top">
                     <div class="q3-modes" role="tablist">
@@ -176,6 +180,7 @@ const panelRef = ref(null)
 const viewer = shallowRef(null)
 const room3d = shallowRef(null)
 const noWebgl = ref(false)
+const ready = ref(false)
 const rooms = ref([])
 const mode = ref('inside')
 const currentRoom = ref(null)
@@ -334,6 +339,7 @@ async function startViewer() {
     currentRoom.value = viewer.value.roomId
     if (!rooms.value.length) scope.value = 'all'
     activeTab.value = tabs.value[0]?.code || 'wall'
+    ready.value = true
     setTimeout(() => { showHint.value = false }, 4500)
 }
 
