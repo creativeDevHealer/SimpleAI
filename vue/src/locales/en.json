@@ -2647,7 +2647,9 @@
       "arAnother": "Measure another room",
       "drawRoom": "Draw the room",
       "checkDrawing": "Check the drawing",
-      "measureBeforeAnalyse": "Measure the room with AR or draw it first. The AI identifies items in the photos but does not measure."
+      "measureBeforeAnalyse": "Measure the room with AR or draw it first. The AI identifies items in the photos but does not measure.",
+      "startAr": "Start scan with the AR camera",
+      "arCheckNote": "AR check on this phone: {reason}"
     },
     "scanResult": {
       "title": "What the AI found",

@@ -42,9 +42,10 @@ public class ARRoomScannerPlugin extends Plugin implements RoomScanBridge.Progre
     /**
      * {@code checkAvailability()} can answer "still checking" while it queries
      * Play Services, so it gets re-polled for a bounded time rather than being
-     * treated as a failure.
+     * treated as a failure. On a first run it can need several seconds to fetch
+     * the supported-device list, so the window is 10 s, not 3.
      */
-    private static final int MAX_AVAILABILITY_POLLS = 12;
+    private static final int MAX_AVAILABILITY_POLLS = 40;
     private static final long AVAILABILITY_POLL_MS = 250L;
 
     @Override

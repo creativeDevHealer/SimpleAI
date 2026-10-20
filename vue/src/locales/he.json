@@ -2647,7 +2647,9 @@
       "arAnother": "מדידת חדר נוסף",
       "drawRoom": "שרטוט החדר",
       "checkDrawing": "בדיקת השרטוט",
-      "measureBeforeAnalyse": "קודם מודדים את החדר ב-AR או משרטטים אותו. ה-AI מזהה פריטים בתמונות אבל לא מודד."
+      "measureBeforeAnalyse": "קודם מודדים את החדר ב-AR או משרטטים אותו. ה-AI מזהה פריטים בתמונות אבל לא מודד.",
+      "startAr": "התחלת סריקה במצלמת AR",
+      "arCheckNote": "בדיקת AR בטלפון הזה: {reason}"
     },
     "scanResult": {
       "title": "מה ה-AI מצא",

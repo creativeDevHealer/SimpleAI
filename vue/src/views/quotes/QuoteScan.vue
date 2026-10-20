@@ -18,6 +18,7 @@
                         {{ measuredRooms.length ? $t('quotes.scan.checkDrawing') : $t('quotes.scan.drawRoom') }}
                     </v-btn>
                 </div>
+                <p v-if="arCheckNote && !measuredRooms.length" class="qs-measure-note">{{ $t('quotes.scan.arCheckNote', { reason: arCheckNote }) }}</p>
             </div>
         </div>
 
@@ -39,7 +40,9 @@
                 <div><strong>{{ $t('quotes.scan.tipsTitle') }}</strong><p>{{ $t('quotes.scan.tips') }}</p></div>
             </div>
             <div class="qs-device"><v-icon size="16">mdi-cellphone-information</v-icon>{{ $t('quotes.scan.deviceStandard') }}</div>
-            <v-btn class="qs-primary" size="large" rounded="lg" block @click="beginCapture">{{ $t('quotes.scan.start') }}</v-btn>
+            <v-btn class="qs-primary" size="large" rounded="lg" block :loading="arBusy" @click="beginCapture">
+                {{ arAvailable && !measuredRooms.length ? $t('quotes.scan.startAr') : $t('quotes.scan.start') }}
+            </v-btn>
             <button type="button" class="qs-skip" @click="router.push(`/quotes/${uuid}/drawing`)">{{ $t('quotes.scan.skipToManual') }}</button>
         </section>
 
@@ -149,6 +152,7 @@
 
 <script setup>
 import { computed, inject, onBeforeUnmount, onMounted, ref } from 'vue'
+import { Capacitor } from '@capacitor/core'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useQuoteStore } from '@/stores/quote'
@@ -209,9 +213,15 @@ const scanImages = computed(() => store.attachmentFiles.filter((a) => a.kind ===
 const videoFrames = computed(() => store.attachmentFiles.filter((a) => a.kind === 'video_frame'))
 const photosFor = (key) => store.attachmentFiles.filter((a) => a.kind === 'photo' && a.meta?.step === key)
 const doneShot = (key) => photosFor(key).length > 0 || videoFrames.value.length >= 4
-// The device's real ARCore capability — the button simply isn't offered where
-// a scan cannot run, rather than offered and then failing.
-const arAvailable = computed(() => !!arSupport.value?.supported)
+// AR measurement is always offered in the Android app. The availability check
+// is only advisory: on a first run Play Services for AR can be slow to answer,
+// and hiding the button on a slow answer silently sent users down the photo
+// path. The scan itself installs or updates ARCore when needed and says
+// exactly why when the phone cannot do it.
+const isAndroidApp = Capacitor.getPlatform() === 'android'
+const arAvailable = computed(() => isAndroidApp || !!arSupport.value?.supported)
+// Why the check said no, shown under the button so a report can name it.
+const arCheckNote = computed(() => (isAndroidApp && arSupport.value && !arSupport.value.supported ? arSupport.value.reason : null))
 // Rooms that have real measurements (AR or drawn) — what the photos attach to.
 const measuredRooms = computed(() => (store.drawing?.elements || []).filter((e) => e.type === 'room' && (e.points || []).length >= 3))
 const measuredNames = computed(() => measuredRooms.value.map((r) => r.label).filter(Boolean).join(', '))
@@ -245,10 +255,19 @@ const quickGroups = computed(() => ['wall', 'floor', 'ceiling'].map((code) => {
     }
 }).filter((g) => g.materials.length))
 
-function beginCapture() {
+/**
+ * "Start scan": in the app, the scan starts with the AR camera — measure the
+ * room first, then photograph it. Once a room is measured (or on a device
+ * without AR) it goes straight to the photos.
+ */
+async function beginCapture() {
     if (!online.value) {
         showSnackbar(t('quotes.scan.needsConnection'), 'warning')
         return
+    }
+    if (arAvailable.value && !measuredRooms.value.length) {
+        const measured = await scanRoomWithAR()
+        if (!measured) return
     }
     step.value = 'capture'
 }
@@ -296,7 +315,7 @@ async function captureVideo() {
 async function scanRoomWithAR() {
     if (!arAvailable.value) {
         showSnackbar(t('quotes.scan.arUnavailable'), 'warning')
-        return
+        return false
     }
     arBusy.value = true
     try {
@@ -325,10 +344,12 @@ async function scanRoomWithAR() {
 
         const openings = (result.openings || []).length
         showSnackbar(t('quotes.scan.arScanned', { corners: result.corners.length, openings }), 'success')
+        return true
     } catch (e) {
         // Closing the scan is a choice, not a failure.
-        if (e?.code === 'CANCELLED' || e?.message === 'CANCELLED') return
+        if (e?.code === 'CANCELLED' || e?.message === 'CANCELLED') return false
         showSnackbar(arErrorMessage(e), 'error')
+        return false
     } finally {
         arBusy.value = false
     }
@@ -729,6 +750,12 @@ onBeforeUnmount(() => {
 
 .qs-measure-actions .v-btn {
     text-transform: none;
+}
+
+.qs-measure-body .qs-measure-note {
+    margin-top: 6px;
+    font-size: 11.5px;
+    color: #92400e;
 }
 
 .qs-capture-actions {
