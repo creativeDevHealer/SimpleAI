@@ -58,6 +58,8 @@ $routes->post('auth/apple/callback', 'Api\AuthController::appleCallback');
 
 $routes->group('api', ['namespace' => 'App\Controllers\Api', 'filter' => 'cors:api'], static function (RouteCollection $routes): void {
     $routes->get('me', 'AuthController::me');
+    // Field reports from the app (e.g. an AR scan that never opened on a phone)
+    $routes->post('diagnostics', 'DiagnosticsController::create');
     $routes->get('user/permissions', 'AuthController::permissions');
     $routes->post('auth/logout', 'AuthController::logout');
 

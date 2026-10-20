@@ -14,9 +14,23 @@ import { makeRoomFromPolygon, newElementId } from "./drawingOps.js";
  * says so plainly rather than offering a scan that cannot run.
  */
 
-async function getPlugin() {
-  const { ARRoomScanner } = await import("ar-room-scanner");
-  return ARRoomScanner;
+let scannerModule = null;
+
+/**
+ * Run `fn` with the plugin.
+ *
+ * Never `return` the plugin from an async function (or `await` it): on a
+ * device, Capacitor's plugin proxy answers every property — including `then`
+ * — so the promise machinery treats it as a thenable and calls a native
+ * "then" method that does not exist. The promise then never settles: that is
+ * what left "Start scan" spinning on the client's phone, and what silently
+ * hid the AR button before it. The browser stub has no `then`, which is why
+ * it only ever happened in the app.
+ */
+async function withPlugin(fn) {
+  scannerModule ||= import("ar-room-scanner");
+  const { ARRoomScanner } = await scannerModule;
+  return fn(ARRoomScanner);
 }
 
 /** { supported, reason } — the device's real ARCore capability. */
@@ -25,35 +39,71 @@ export async function checkRoomScanSupport() {
     return { supported: false, reason: "web" };
   }
   try {
-    const plugin = await getPlugin();
-    return await plugin.isSupported();
+    return await withPlugin((plugin) => plugin.isSupported());
   } catch (error) {
     return { supported: false, reason: error?.message || "unavailable" };
   }
 }
 
+// Stages after which the AR screen is on top and the user is in control (or
+// installing ARCore from Google Play): from there on, no time limit applies.
+const SCREEN_STAGES = new Set(["screen_open", "arcore_installing", "camera_starting", "tracking"]);
+
 /**
  * Opens the native AR scan and resolves with the measured room.
  * Rejects with the plugin's error code (CANCELLED, TRACKING_FAILED, …) — a
  * failed scan never resolves with invented geometry.
+ *
+ * A scan that never reaches the AR screen rejects with AR_DID_NOT_OPEN after
+ * `openTimeoutMs`, carrying the last stage it reached (`error.stage`), so the
+ * app never sits on a spinner and the failure can be reported precisely. A
+ * camera-permission prompt waiting for the user does not count against it.
  */
-export async function scanRoom({ wallHeightM, onProgress } = {}) {
-  const plugin = await getPlugin();
-  let handle = null;
+export function scanRoom(options = {}) {
+  return withPlugin((plugin) => runScan(plugin, options));
+}
+
+async function runScan(plugin, { wallHeightM, onProgress, onStage, openTimeoutMs = 20000 } = {}) {
+  const handles = [];
+  let stage = "js_called";
+  let timer = null;
   try {
-    if (onProgress) {
-      handle = await plugin.addListener("roomScanProgress", onProgress);
-    }
-    return await plugin.startRoomScan(wallHeightM ? { wallHeightM } : {});
+    if (onProgress) handles.push(await plugin.addListener("roomScanProgress", onProgress));
+    handles.push(
+      await plugin.addListener("roomScanStage", (event) => {
+        stage = event?.stage || stage;
+        onStage?.(stage);
+      }),
+    );
+
+    const scan = plugin.startRoomScan(wallHeightM ? { wallHeightM: Number(wallHeightM) } : {});
+    const watchdog = new Promise((_, reject) => {
+      const check = () => {
+        if (SCREEN_STAGES.has(stage)) return;
+        if (stage === "permission_requested") {
+          timer = setTimeout(check, openTimeoutMs);
+          return;
+        }
+        const error = new Error("AR_DID_NOT_OPEN");
+        error.code = "AR_DID_NOT_OPEN";
+        error.stage = stage;
+        reject(error);
+      };
+      timer = setTimeout(check, openTimeoutMs);
+    });
+    return await Promise.race([scan, watchdog]);
+  } catch (error) {
+    if (error && typeof error === "object" && !error.stage) error.stage = stage;
+    throw error;
   } finally {
-    if (handle) await handle.remove().catch(() => {});
+    clearTimeout(timer);
+    for (const handle of handles) await handle.remove().catch(() => {});
   }
 }
 
 export async function cancelRoomScan() {
   try {
-    const plugin = await getPlugin();
-    await plugin.cancel();
+    await withPlugin((plugin) => plugin.cancel());
   } catch {
     // Nothing is running, or the platform has no scanner — either way, done.
   }

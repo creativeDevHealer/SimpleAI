@@ -2565,7 +2565,8 @@
         "notCapable": "This phone doesn't support AR measurement. Use photos instead.",
         "camera": "The camera is in use by another app. Close it and try again.",
         "permission": "AR measurement needs camera access. Allow it in the app's settings.",
-        "tracking": "The phone couldn't track the room. Try better lighting and move more slowly."
+        "tracking": "The phone couldn't track the room. Try better lighting and move more slowly.",
+        "didNotOpen": "The AR camera didn't open on this phone. We've been notified and are checking it. Meanwhile you can draw the room."
       },
       "start": "Start scan",
       "skipToManual": "Skip to manual drawing",

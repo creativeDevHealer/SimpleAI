@@ -159,6 +159,7 @@ import { useQuoteStore } from '@/stores/quote'
 import { useSnackbar } from '@/composables/useSnackbar'
 import { useOnline } from '@/composables/useOnline'
 import { useSpeechToText } from '@/composables/useSpeechToText'
+import { QuoteApi } from '@/services/QuoteService'
 import { cancelRoomScan, checkRoomScanSupport, roomScanMeta, roomScanToElements, scanRoom } from '@/utils/arScanner'
 import { extractVideoFrames, pickFile, takePhoto } from '@/utils/mediaCapture'
 import QuoteBottomNav from '@/components/quotes/QuoteBottomNav.vue'
@@ -348,7 +349,11 @@ async function scanRoomWithAR() {
     } catch (e) {
         // Closing the scan is a choice, not a failure.
         if (e?.code === 'CANCELLED' || e?.message === 'CANCELLED') return false
+        // The AR screen never opened: close whatever is pending so a late
+        // answer cannot pop up later, and let the user draw the room instead.
+        if (e?.code === 'AR_DID_NOT_OPEN') cancelRoomScan()
         showSnackbar(arErrorMessage(e), 'error')
+        reportArFailure(e)
         return false
     } finally {
         arBusy.value = false
@@ -365,8 +370,25 @@ function arErrorMessage(e) {
         CAMERA_UNAVAILABLE: 'arErrors.camera',
         PERMISSION_DENIED: 'arErrors.permission',
         TRACKING_FAILED: 'arErrors.tracking',
+        AR_DID_NOT_OPEN: 'arErrors.didNotOpen',
     }
     return known[code] ? t(`quotes.scan.${known[code]}`) : t('quotes.scan.arFailed')
+}
+
+/**
+ * Tell the server how far a failed scan got on this phone. AR problems only
+ * show up on real devices, and this is the only way to see which step one
+ * stopped at. Best effort: a failed report is never shown to the user.
+ */
+function reportArFailure(e) {
+    QuoteApi.reportDiagnostic({
+        kind: 'ar_scan',
+        code: e?.code || '',
+        stage: e?.stage || '',
+        message: e?.message || String(e || ''),
+        platform: Capacitor.getPlatform(),
+        user_agent: navigator.userAgent,
+    }).catch(() => {})
 }
 
 /** Draw (or check) the room by hand; the drawing screen offers the way back. */

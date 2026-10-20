@@ -115,5 +115,8 @@ export interface ARRoomScannerPlugin {
     /** Closes the scanner if it is open. Safe to call when it is not. */
     cancel(): Promise<void>;
     addListener(eventName: 'roomScanProgress', listenerFunc: (progress: RoomScanProgress) => void): Promise<PluginListenerHandle>;
+    addListener(eventName: 'roomScanStage', listenerFunc: (event: {
+        stage: string;
+    }) => void): Promise<PluginListenerHandle>;
     removeAllListeners(): Promise<void>;
 }

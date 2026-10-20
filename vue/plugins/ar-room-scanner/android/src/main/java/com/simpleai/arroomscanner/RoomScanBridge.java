@@ -14,6 +14,9 @@ final class RoomScanBridge {
 
     interface ProgressListener {
         void onRoomScanProgress(int cornersPlaced, boolean planeDetected, String trackingState);
+
+        /** How far the scan got before the user saw a camera — for diagnosing a scan that never opens. */
+        void onRoomScanStage(String stage);
     }
 
     private static volatile ProgressListener progressListener;
@@ -35,6 +38,13 @@ final class RoomScanBridge {
         ProgressListener listener = progressListener;
         if (listener != null) {
             listener.onRoomScanProgress(cornersPlaced, planeDetected, trackingState);
+        }
+    }
+
+    static void emitStage(String stage) {
+        ProgressListener listener = progressListener;
+        if (listener != null) {
+            listener.onRoomScanStage(stage);
         }
     }
 

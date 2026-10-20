@@ -34,6 +34,12 @@ public class ARRoomScannerPlugin extends Plugin implements RoomScanBridge.Progre
     static final String CAMERA = "camera";
 
     private static final String EVENT_PROGRESS = "roomScanProgress";
+    /**
+     * Each step between "Start scan" and a live camera, so the app can tell a
+     * scan that is still opening from one that never will, and say where it
+     * stopped.
+     */
+    private static final String EVENT_STAGE = "roomScanStage";
 
     private static final String ERR_PERMISSION_DENIED = "PERMISSION_DENIED";
     private static final String ERR_CANCELLED = "CANCELLED";
@@ -134,7 +140,9 @@ public class ARRoomScannerPlugin extends Plugin implements RoomScanBridge.Progre
 
     @PluginMethod
     public void startRoomScan(PluginCall call) {
+        onRoomScanStage("native_called");
         if (getPermissionState(CAMERA) != PermissionState.GRANTED) {
+            onRoomScanStage("permission_requested");
             requestPermissionForAlias(CAMERA, call, "cameraPermissionCallback");
             return;
         }
@@ -144,8 +152,10 @@ public class ARRoomScannerPlugin extends Plugin implements RoomScanBridge.Progre
     @PermissionCallback
     private void cameraPermissionCallback(PluginCall call) {
         if (getPermissionState(CAMERA) == PermissionState.GRANTED) {
+            onRoomScanStage("permission_granted");
             launchScanner(call);
         } else {
+            onRoomScanStage("permission_denied");
             call.reject("Camera access is needed to measure the room.", ERR_PERMISSION_DENIED);
         }
     }
@@ -156,6 +166,7 @@ public class ARRoomScannerPlugin extends Plugin implements RoomScanBridge.Progre
         if (wallHeight != null) {
             intent.putExtra(ARRoomScanActivity.EXTRA_IN_WALL_HEIGHT, wallHeight.floatValue());
         }
+        onRoomScanStage("launching");
         startActivityForResult(call, intent, "handleScanResult");
     }
 
@@ -254,5 +265,12 @@ public class ARRoomScannerPlugin extends Plugin implements RoomScanBridge.Progre
         progress.put("planeDetected", planeDetected);
         progress.put("trackingState", trackingState);
         notifyListeners(EVENT_PROGRESS, progress);
+    }
+
+    @Override
+    public void onRoomScanStage(String stage) {
+        JSObject event = new JSObject();
+        event.put("stage", stage);
+        notifyListeners(EVENT_STAGE, event);
     }
 }

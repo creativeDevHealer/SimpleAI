@@ -131,5 +131,15 @@ export interface ARRoomScannerPlugin {
     listenerFunc: (progress: RoomScanProgress) => void,
   ): Promise<PluginListenerHandle>;
 
+  /**
+   * Each step between startRoomScan() and a live camera: native_called,
+   * permission_requested/granted/denied, launching, screen_open,
+   * arcore_installing, camera_starting, tracking.
+   */
+  addListener(
+    eventName: 'roomScanStage',
+    listenerFunc: (event: { stage: string }) => void,
+  ): Promise<PluginListenerHandle>;
+
   removeAllListeners(): Promise<void>;
 }

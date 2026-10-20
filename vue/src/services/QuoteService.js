@@ -58,6 +58,8 @@ export const QuoteApi = {
   update: (uuid, data) => put(q(uuid), data),
   remove: (uuid) => del(q(uuid)),
   duplicate: (uuid, data = {}) => post(`${q(uuid)}/duplicate`, data),
+  // A field report (e.g. an AR scan that failed on the phone) for the server log.
+  reportDiagnostic: (data) => post("api/diagnostics", data),
 
   saveDrawing: (uuid, drawing, baseRevision = null, force = false) =>
     put(`${q(uuid)}/drawing`, { drawing, base_revision: baseRevision, force }),

@@ -232,6 +232,7 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
         setContentView(buildUi());
 
         RoomScanBridge.setActiveActivity(this);
+        RoomScanBridge.emitStage("screen_open");
     }
 
     @Override
@@ -291,6 +292,7 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
                 case INSTALL_REQUESTED:
                     // Google Play is showing the ARCore install UI. Do not ask
                     // a second time if the user backs out of it.
+                    RoomScanBridge.emitStage("arcore_installing");
                     userRequestedArCoreInstall = false;
                     return false;
                 case INSTALLED:
@@ -302,6 +304,7 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
                 return false;
             }
 
+            RoomScanBridge.emitStage("camera_starting");
             session = new Session(this);
             Config config = session.getConfig();
             config.setPlaneFindingMode(Config.PlaneFindingMode.HORIZONTAL_AND_VERTICAL);
@@ -600,6 +603,9 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
             framesTotal++;
             if (trackingState == TrackingState.TRACKING) {
                 framesTracking++;
+                if (!everTracked) {
+                    RoomScanBridge.emitStage("tracking");
+                }
                 everTracked = true;
             }
 
