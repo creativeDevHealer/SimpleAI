@@ -67,6 +67,50 @@ Rules:
 - Never invent rooms or openings that are not visible. When unsure, lower the confidence and add a needs_review note.
 PROMPT;
 
+    /**
+     * Site photos and video frames identify; they never measure.
+     *
+     * A photo has no scale, so sizes read from it are guesses — the client's
+     * review found them "not close and not getting close". Measurements come
+     * from the AR scan (or the hand-made drawing); the photos only say what is
+     * there: damp, outlets, the electrical cabinet, doors and windows, and the
+     * finishes.
+     */
+    private const PHOTO_PROMPT = <<<'PROMPT'
+You are a construction estimator's assistant. You look at site photos of a space that has ALREADY been measured
+and identify what is in it. Return ONLY a JSON object, no prose.
+
+Schema:
+{
+  "findings": [
+    { "type": "damp|mold|leak|crack|electrical_panel|outlet|switch|door|window|other",
+      "room": "Kitchen",            // one of the room names given, or null when unsure
+      "count": 1,                   // how many you can see (outlets, switches, doors, windows)
+      "description": "Damp stain on the wall under the window, about knee height",
+      "confidence": 0.8 }
+  ],
+  "materials": [
+    { "element": "wall|floor|ceiling|door|window", "room": "Kitchen",
+      "material_id": 12, "material_hint": "porcelain tiles", "confidence": 0.8 }
+  ],
+  "needs_review": ["short notes about anything uncertain"],
+  "notes": "one or two sentences"
+}
+
+Rules:
+- NEVER estimate a length, width, height, area or distance. The space is measured with AR; your job is to say what
+  is there, not how big it is. Do not mention sizes in descriptions either, except relative positions
+  ("next to the door", "under the window").
+- Count outlets, switches, doors and windows you can actually see. Do not count the same item twice when it appears
+  in several photos — photos of one wall from different angles show the same items.
+- Report every sign of damp, mold, leaks and cracks, with where it is.
+- Report the electrical cabinet / panel when you see one.
+- For materials, prefer what the user says over what you see. When a catalog material clearly fits, return its
+  numeric material_id; otherwise return null and describe it in material_hint.
+- Assign each finding to one of the given rooms by name when you can tell; otherwise use null.
+- Never invent anything that is not visible. When unsure, lower the confidence and add a needs_review note.
+PROMPT;
+
     public function isConfigured(): bool
     {
         return $this->apiKey() !== '';
@@ -103,6 +147,291 @@ PROMPT;
             'drawing' => $this->toDrawing($raw, $catalogItems, $typeDefaults, $unitSystem, $spaceMode),
             'raw'     => $raw,
         ];
+    }
+
+    /**
+     * Ask the model what the photos show — findings and finishes, no sizes.
+     *
+     * @param string[] $imagePaths  absolute image paths
+     * @param string[] $imageLabels what each image is ("wall A", "video frame 3"), same order
+     * @param string[] $roomNames   the rooms already measured in the drawing
+     */
+    public function identify(array $imagePaths, array $imageLabels, string $description, array $catalogItems, array $roomNames, string $locale): array
+    {
+        $apiKey = $this->apiKey();
+        if ($apiKey === '') {
+            throw new \RuntimeException('ai_not_configured');
+        }
+
+        $images = array_slice($imagePaths, 0, self::MAX_IMAGES);
+        $lines  = [];
+        foreach ($catalogItems as $item) {
+            $lines[] = sprintf('%d | %s | %s', (int) $item['id'], $item['element_type'], $item['name_en']);
+        }
+        $labels = [];
+        foreach (array_slice($imageLabels, 0, count($images)) as $i => $label) {
+            $labels[] = sprintf('Image %d: %s', $i + 1, $label !== '' ? $label : 'site photo');
+        }
+
+        $text = "Measured rooms:\n" . implode("\n", array_map(static fn($n) => '- ' . $n, $roomNames))
+            . "\n\nImages (in order):\n" . implode("\n", $labels)
+            . "\n\nUser description (spoken or typed):\n" . (trim($description) !== '' ? trim($description) : '(none)')
+            . "\n\nMaterial catalog (material_id | element | name):\n" . implode("\n", $lines)
+            . "\n\nWrite every description, needs_review note and the notes in " . ($locale === 'he' ? 'Hebrew' : 'English') . '.';
+
+        return (new GptService())->visionJson(self::PHOTO_PROMPT, $text, $images, $apiKey, 6000, 'auto');
+    }
+
+    /**
+     * Add what the photos showed to the measured drawing. Geometry is never
+     * touched: no wall moves, no room is resized, no opening is invented.
+     *
+     * - Finishes go onto the matching surfaces of the room.
+     * - Outlets and switches become counted electrical points (priced each).
+     * - Damp, mold, leaks, cracks and the electrical cabinet become notes
+     *   pinned in the room, and are listed for review.
+     * - More doors or windows in the photos than in the measurement is
+     *   reported for review — the user marks them, the AI does not size them.
+     *
+     * Running it again replaces what the previous run added instead of
+     * stacking a second copy.
+     *
+     * @return array{drawing: array, summary: array}
+     */
+    public function applyFindings(array $drawing, array $ai, array $catalogItems, array $typesByCode, string $locale): array
+    {
+        $he = $locale === 'he';
+        $t  = static fn(string $en, string $hebrew) => $he ? $hebrew : $en;
+        $conf = static fn($v) => is_numeric($v) ? round(max(0.0, min(1.0, (float) $v)), 3) : null;
+
+        $byId = [];
+        foreach ($catalogItems as $item) {
+            $byId[(int) $item['id']] = $item;
+        }
+
+        $elements = array_values(array_filter((array) ($drawing['elements'] ?? []), 'is_array'));
+        $rooms    = array_values(array_filter($elements, static fn($e) => ($e['type'] ?? '') === 'room' && count((array) ($e['points'] ?? [])) >= 3));
+        if ($rooms === []) {
+            throw new \DomainException('no_measured_room');
+        }
+        // The most recently measured room, unless a finding names another.
+        $default  = $rooms[count($rooms) - 1];
+        $roomFor  = static function ($name) use ($rooms, $default): array {
+            $name = mb_strtolower(trim((string) $name));
+            if ($name === '') {
+                return $default;
+            }
+            foreach ($rooms as $room) {
+                if (mb_strtolower(trim((string) ($room['label'] ?? ''))) === $name) {
+                    return $room;
+                }
+            }
+            foreach ($rooms as $room) {
+                $label = mb_strtolower(trim((string) ($room['label'] ?? '')));
+                if ($label !== '' && (str_contains($label, $name) || str_contains($name, $label))) {
+                    return $room;
+                }
+            }
+            return $default;
+        };
+        $wallRoom = [];
+        foreach ($elements as $el) {
+            if (($el['type'] ?? '') === 'wall' && !empty($el['room'])) {
+                $wallRoom[(string) $el['id']] = (string) $el['room'];
+            }
+        }
+        $roomOf = static fn(array $el) => (string) ($el['room'] ?? ($wallRoom[(string) ($el['wallId'] ?? '')] ?? ''));
+
+        // Forget what an earlier run of this analysis added.
+        $elements = array_values(array_filter($elements, static fn($e) => !str_starts_with((string) ($e['id'] ?? ''), 'ai_find_')));
+        $notes    = array_values(array_filter((array) ($drawing['notes'] ?? []), static fn($n) => is_array($n) && !str_starts_with((string) ($n['id'] ?? ''), 'ai_find_')));
+
+        $summary = ['materials' => 0, 'electrical' => 0, 'notes' => 0, 'review' => 0];
+        $review  = [];
+
+        // ── Finishes ─────────────────────────────────────────────────────────
+        foreach (array_slice(array_values(array_filter((array) ($ai['materials'] ?? []), 'is_array')), 0, 40) as $m) {
+            $type = (string) ($m['element'] ?? '');
+            if (!in_array($type, ['wall', 'floor', 'ceiling', 'door', 'window'], true)) {
+                continue;
+            }
+            $materialId = $this->matchMaterial($type, $m['material_id'] ?? null, (string) ($m['material_hint'] ?? ''), $byId);
+            if (!$materialId) {
+                if (!empty($m['material_hint'])) {
+                    $review[] = $t('No catalog material for: ', 'אין חומר מתאים במחירון עבור: ') . mb_substr((string) $m['material_hint'], 0, 120);
+                }
+                continue;
+            }
+            $roomId = (string) $roomFor($m['room'] ?? null)['id'];
+            foreach ($elements as &$el) {
+                if (($el['type'] ?? '') === $type && $roomOf($el) === $roomId) {
+                    $el['materialId'] = $materialId;
+                    $el['meta']       = array_filter(array_merge((array) ($el['meta'] ?? []), [
+                        'confidence'    => $conf($m['confidence'] ?? null),
+                        'material_hint' => isset($m['material_hint']) ? mb_substr((string) $m['material_hint'], 0, 190) : null,
+                    ]), static fn($v) => $v !== null && $v !== '');
+                    $summary['materials']++;
+                }
+            }
+            unset($el);
+        }
+
+        // ── Findings ─────────────────────────────────────────────────────────
+        $typeLabel = [
+            'damp'             => $t('Damp', 'רטיבות'),
+            'mold'             => $t('Mold', 'עובש'),
+            'leak'             => $t('Leak', 'נזילה'),
+            'crack'            => $t('Crack', 'סדק'),
+            'electrical_panel' => $t('Electrical cabinet', 'ארון חשמל'),
+            'outlet'           => $t('Outlets', 'שקעים'),
+            'switch'           => $t('Switches', 'מפסקים'),
+            'door'             => $t('Doors', 'דלתות'),
+            'window'           => $t('Windows', 'חלונות'),
+            'other'            => $t('Note', 'הערה'),
+        ];
+        $electricalActive = isset($typesByCode['electrical']) && !empty($typesByCode['electrical']['is_active']);
+        $electricalItem   = null;
+        foreach ($catalogItems as $item) {
+            if ($item['element_type'] === 'electrical' && !empty($item['is_active'])) {
+                $electricalItem = (int) $item['id'];
+                break;
+            }
+        }
+
+        $found       = [];
+        $pinsPerRoom = [];
+        $counts      = [];
+        foreach (array_slice(array_values(array_filter((array) ($ai['findings'] ?? []), 'is_array')), 0, 60) as $f) {
+            $type = (string) ($f['type'] ?? '');
+            if (!isset($typeLabel[$type])) {
+                $type = 'other';
+            }
+            $room   = $roomFor($f['room'] ?? null);
+            $roomId = (string) $room['id'];
+            $count  = max(1, min(200, (int) ($f['count'] ?? 1)));
+            $text   = mb_substr(trim(strip_tags((string) ($f['description'] ?? ''))), 0, 300);
+            $found[] = array_filter([
+                'type'       => $type,
+                'count'      => $count,
+                'room'       => (string) ($room['label'] ?? ''),
+                'text'       => $text,
+                'confidence' => $conf($f['confidence'] ?? null),
+            ], static fn($v) => $v !== null && $v !== '');
+
+            if ($type === 'door' || $type === 'window') {
+                $counts[$roomId][$type] = ($counts[$roomId][$type] ?? 0) + $count;
+                continue;
+            }
+
+            // A spot a little apart from the previous one, so pins don't stack.
+            $slot  = $pinsPerRoom[$roomId] = ($pinsPerRoom[$roomId] ?? -1) + 1;
+            $spot  = $this->interiorPoint((array) $room['points']);
+            $spot  = [round($spot[0] + 0.35 * ($slot % 4), 4), round($spot[1] + 0.35 * intdiv($slot, 4), 4)];
+
+            if (($type === 'outlet' || $type === 'switch') && $electricalActive) {
+                $el = [
+                    'id'     => 'ai_find_' . $type . '_' . preg_replace('/[^A-Za-z0-9_\-]/', '', $roomId) . '_' . $slot,
+                    'type'   => 'electrical',
+                    'label'  => $typeLabel[$type],
+                    'room'   => $roomId,
+                    'points' => [$spot],
+                    'count'  => $count,
+                    'meta'   => ['source' => 'ai', 'confidence' => $conf($f['confidence'] ?? null)],
+                ];
+                if ($electricalItem) {
+                    $el['materialId'] = $electricalItem;
+                }
+                $elements[] = $el;
+                $summary['electrical'] += $count;
+                continue;
+            }
+
+            $notes[] = [
+                'id'   => 'ai_find_note_' . preg_replace('/[^A-Za-z0-9_\-]/', '', $roomId) . '_' . $slot,
+                'x'    => $spot[0],
+                'y'    => $spot[1],
+                'text' => $typeLabel[$type] . ($text !== '' ? ': ' . $text : ''),
+            ];
+            $summary['notes']++;
+            if (in_array($type, ['damp', 'mold', 'leak', 'crack'], true)) {
+                $review[] = $typeLabel[$type] . ' — ' . ($room['label'] ?? '') . ($text !== '' ? ': ' . $text : '');
+            }
+        }
+
+        // Doors and windows seen but not measured: say so, never invent a size.
+        foreach ($counts as $roomId => $byType) {
+            foreach ($byType as $type => $seen) {
+                $measured = count(array_filter($elements, static fn($e) => ($e['type'] ?? '') === $type && $roomOf($e) === $roomId));
+                if ($seen > $measured) {
+                    $label    = '';
+                    foreach ($rooms as $room) {
+                        if ((string) $room['id'] === $roomId) {
+                            $label = (string) ($room['label'] ?? '');
+                        }
+                    }
+                    $review[] = $he
+                        ? sprintf('%s: בתמונות %d %s, במדידה %d. סמנו את החסרים בשרטוט.', $label, $seen, $typeLabel[$type], $measured)
+                        : sprintf('%s: the photos show %d %s, the measurement has %d. Mark the missing ones on the drawing.', $label, $seen, mb_strtolower($typeLabel[$type]), $measured);
+                }
+            }
+        }
+
+        foreach (array_slice((array) ($ai['needs_review'] ?? []), 0, 20) as $note) {
+            if (is_scalar($note) && trim((string) $note) !== '') {
+                $review[] = mb_substr(trim((string) $note), 0, 300);
+            }
+        }
+        $summary['review'] = count($review);
+
+        $meta = (array) ($drawing['meta'] ?? []);
+        $meta['needs_review'] = array_values(array_slice(array_unique($review), 0, 30));
+        $meta['findings']     = $found;
+        $meta['notes']        = mb_substr((string) ($ai['notes'] ?? ''), 0, 2000);
+
+        $drawing['elements'] = $elements;
+        $drawing['notes']    = $notes;
+        $drawing['meta']     = $meta;
+
+        return ['drawing' => $drawing, 'summary' => $summary];
+    }
+
+    /** A point inside the polygon near its middle (the centroid of an L is outside it). */
+    private function interiorPoint(array $poly): array
+    {
+        $pts = array_values(array_filter($poly, static fn($p) => is_array($p) && isset($p[0], $p[1])));
+        $n   = count($pts);
+        $cx  = array_sum(array_column($pts, 0)) / max(1, $n);
+        $cy  = array_sum(array_column($pts, 1)) / max(1, $n);
+        $inside = static function (float $x, float $y) use ($pts, $n): bool {
+            $in = false;
+            for ($i = 0, $j = $n - 1; $i < $n; $j = $i++) {
+                [$xi, $yi] = [(float) $pts[$i][0], (float) $pts[$i][1]];
+                [$xj, $yj] = [(float) $pts[$j][0], (float) $pts[$j][1]];
+                if (($yi > $y) !== ($yj > $y) && $x < ($xj - $xi) * ($y - $yi) / (($yj - $yi) ?: 1e-12) + $xi) {
+                    $in = !$in;
+                }
+            }
+            return $in;
+        };
+        if ($n < 3 || $inside($cx, $cy)) {
+            return [$cx, $cy];
+        }
+        $xs = array_column($pts, 0);
+        $ys = array_column($pts, 1);
+        $best = null;
+        $bestD = INF;
+        for ($i = 1; $i < 12; $i++) {
+            for ($j = 1; $j < 12; $j++) {
+                $x = min($xs) + (max($xs) - min($xs)) * $i / 12;
+                $y = min($ys) + (max($ys) - min($ys)) * $j / 12;
+                $d = ($x - $cx) ** 2 + ($y - $cy) ** 2;
+                if ($d < $bestD && $inside($x, $y)) {
+                    $bestD = $d;
+                    $best  = [$x, $y];
+                }
+            }
+        }
+        return $best ?? [(float) $pts[0][0], (float) $pts[0][1]];
     }
 
     private function userPrompt(string $source, string $spaceMode, string $description, array $catalogItems): string

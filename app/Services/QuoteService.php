@@ -535,6 +535,43 @@ class QuoteService
             if (isset($data['meta']['needs_review']) && is_array($data['meta']['needs_review'])) {
                 $meta['needs_review'] = array_values(array_map(static fn($v) => $txt($v, 300), array_slice(array_filter($data['meta']['needs_review'], 'is_scalar'), 0, 30)));
             }
+            // What each AR room scan measured (vue/src/utils/arScanner.js
+            // roomScanMeta), so a measured room stays traceable to its scan.
+            if (isset($data['meta']['ar_scans']) && is_array($data['meta']['ar_scans'])) {
+                $scans = [];
+                foreach (array_slice(array_values(array_filter($data['meta']['ar_scans'], 'is_array')), -20) as $scan) {
+                    $num     = static fn($k) => isset($scan[$k]) && is_numeric($scan[$k]) ? round((float) $scan[$k], 3) : null;
+                    $scans[] = [
+                        'source'                => 'ar_room_scan',
+                        'method'                => in_array($scan['method'] ?? null, ['arcore_planes', 'arcore_manual_corners', 'arkit'], true) ? $scan['method'] : null,
+                        'confidence'            => $num('confidence') !== null ? max(0.0, min(1.0, $num('confidence'))) : null,
+                        'corners'               => (int) ($scan['corners'] ?? 0),
+                        'openings'              => (int) ($scan['openings'] ?? 0),
+                        'wall_height_m'         => $num('wall_height_m'),
+                        'device_supports_depth' => !empty($scan['device_supports_depth']),
+                        'scanned_at'            => $txt($scan['scanned_at'] ?? '', 40),
+                    ];
+                }
+                $meta['ar_scans'] = $scans;
+            }
+            // What the AI identified in the site photos (AiTakeoffService::applyFindings).
+            if (isset($data['meta']['findings']) && is_array($data['meta']['findings'])) {
+                $findings = [];
+                foreach (array_slice(array_values(array_filter($data['meta']['findings'], 'is_array')), 0, 60) as $f) {
+                    $type = preg_replace('/[^a-z_]/', '', strtolower((string) ($f['type'] ?? '')));
+                    if ($type === '') {
+                        continue;
+                    }
+                    $findings[] = array_filter([
+                        'type'       => substr($type, 0, 30),
+                        'count'      => max(1, min(200, (int) ($f['count'] ?? 1))),
+                        'room'       => $txt($f['room'] ?? '', 120),
+                        'text'       => $txt($f['text'] ?? '', 300),
+                        'confidence' => isset($f['confidence']) && is_numeric($f['confidence']) ? round(max(0.0, min(1.0, (float) $f['confidence'])), 3) : null,
+                    ], static fn($v) => $v !== null && $v !== '');
+                }
+                $meta['findings'] = $findings;
+            }
             $out['meta'] = $meta;
         }
 
@@ -593,6 +630,13 @@ class QuoteService
     /**
      * Validate the current drawing against the quote's price list.
      */
+    /** The quote's drawing as it is stored now. */
+    public function currentDrawing(array $quote): array
+    {
+        $row = $this->drawings->forQuote((int) $quote['id']);
+        return self::decodeDrawing($row['data'] ?? null, $quote['unit_system']);
+    }
+
     public function validateDrawing(array $quote, ?array $drawing = null): array
     {
         $list      = $this->listForQuote($quote);

@@ -875,20 +875,33 @@ class QuotesController extends BaseApiController
             ? ['photo', 'video_frame', 'plan_page']
             : ($source === 'plan' ? ['plan_page'] : ['photo', 'video_frame']);
 
-        $paths = [];
+        $paths  = [];
+        $labels = [];
         foreach ($this->attachmentModel->forQuote((int) $quote['id'], $kinds) as $att) {
             if ($wanted !== [] && !in_array($att['uuid'], $wanted, true)) {
                 continue;
             }
             try {
                 // Also migrates an image still sitting in the web root.
-                $paths[] = $this->attachmentFiles->readablePath($att);
+                $paths[]  = $this->attachmentFiles->readablePath($att);
+                $labels[] = $this->attachmentLabel($att);
             } catch (DomainException) {
                 log_message('warning', 'Quote attachment ' . $att['uuid'] . ' has no readable file');
             }
         }
         if ($paths === []) {
             return $this->respond(['status' => false, 'message' => 'Add photos or plan pages first', 'error_code' => 'no_images'], 422);
+        }
+
+        // Photos identify, they do not measure: they are added to a room that
+        // was measured with AR or drawn by hand, and there has to be one.
+        $existing = null;
+        if ($source === 'photos') {
+            $existing = $this->quotes->currentDrawing($quote);
+            $rooms    = array_values(array_filter($existing['elements'] ?? [], static fn($e) => ($e['type'] ?? '') === 'room' && count((array) ($e['points'] ?? [])) >= 3));
+            if ($rooms === []) {
+                return $this->respond(['status' => false, 'message' => 'Measure the room with AR or draw it first', 'error_code' => 'no_measured_room'], 422);
+            }
         }
 
         $ai = new AiTakeoffService();
@@ -903,9 +916,32 @@ class QuotesController extends BaseApiController
             $defaults[$type['code']] = $type;
         }
 
+        $description = mb_substr((string) ($data['description'] ?? ''), 0, 4000);
+
+        if ($existing !== null) {
+            try {
+                set_time_limit(240);
+                $roomNames = array_map(static fn($r) => (string) ($r['label'] ?? ''), $rooms);
+                $raw       = $ai->identify($paths, $labels, $description, $items, $roomNames, (string) ($quote['locale'] ?? 'en'));
+                $existing['meta']['space_mode'] = $spaceMode;
+                $result    = $ai->applyFindings($existing, $raw, $items, $defaults, (string) ($quote['locale'] ?? 'en'));
+            } catch (\Throwable $e) {
+                log_message('error', 'AI photo identification failed: ' . $e->getMessage());
+                return $this->respond(['status' => false, 'message' => 'The AI could not analyse the images', 'error_code' => 'ai_failed'], 502);
+            }
+
+            $this->quotes->saveDrawing($quote, $result['drawing'], (int) $user->user_id, null, true, 'ai');
+            $fresh = $this->quoteModel->find((int) $quote['id']);
+
+            return $this->respondSuccess(array_merge($this->full($fresh, $user), [
+                'ai'      => $result['drawing']['meta'],
+                'summary' => $result['summary'],
+            ]), 'Photos analysed');
+        }
+
         try {
             set_time_limit(240);
-            $result = $ai->analyze($paths, $source, $spaceMode, mb_substr((string) ($data['description'] ?? ''), 0, 4000), $items, $defaults, (string) $quote['unit_system']);
+            $result = $ai->analyze($paths, $source, $spaceMode, $description, $items, $defaults, (string) $quote['unit_system']);
         } catch (\Throwable $e) {
             log_message('error', 'AI take-off failed: ' . $e->getMessage());
             return $this->respond(['status' => false, 'message' => 'The AI could not analyse the images', 'error_code' => 'ai_failed'], 502);
@@ -926,6 +962,24 @@ class QuotesController extends BaseApiController
     // =========================================================================
     // Helpers
     // =========================================================================
+
+    /** What an uploaded image shows, from the capture step it was taken at. */
+    private function attachmentLabel(array $att): string
+    {
+        $meta = is_string($att['meta'] ?? null) ? (json_decode($att['meta'], true) ?: []) : (array) ($att['meta'] ?? []);
+        $step = (string) ($meta['step'] ?? '');
+        if (($att['kind'] ?? '') === 'video_frame') {
+            return 'video frame ' . ($meta['label'] ?? '');
+        }
+        return match (true) {
+            str_starts_with($step, 'wall_') => 'wall ' . strtoupper(substr($step, 5, 1)),
+            $step === 'floor'               => 'floor',
+            $step === 'ceiling'             => 'ceiling',
+            $step === 'openings'            => 'doors and windows',
+            $step === 'rooms'               => 'other rooms',
+            default                         => 'site photo',
+        };
+    }
 
     /**
      * @return array{0: ?object, 1: ?array, 2: ?\CodeIgniter\HTTP\ResponseInterface}

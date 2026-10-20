@@ -2,8 +2,27 @@
     <div class="qs" :class="{ 'qs--ar': step === 'ar' }" :style="{ paddingBottom: `${110 + bottomInset}px` }">
         <div v-if="!store.quote" class="qs-center"><v-progress-circular indeterminate color="primary" /></div>
 
+        <!-- Step 1 — the measurement. Sizes come from AR or the drawing, never
+             from the photos: the photos only identify what is there. -->
+        <div v-if="store.quote" class="qs-measure" :class="{ 'qs-measure--done': measuredRooms.length }">
+            <v-icon size="26" :color="measuredRooms.length ? '#16a34a' : '#d97706'">{{ measuredRooms.length ? 'mdi-check-circle' : 'mdi-ruler-square-compass' }}</v-icon>
+            <div class="qs-measure-body">
+                <strong>{{ measuredRooms.length ? $t('quotes.scan.measured', { rooms: measuredNames }) : $t('quotes.scan.measureFirst') }}</strong>
+                <p>{{ measuredRooms.length ? $t('quotes.scan.measuredHint') : $t('quotes.scan.measureHint') }}</p>
+                <div class="qs-measure-actions">
+                    <v-btn v-if="arAvailable" size="small" :variant="measuredRooms.length ? 'tonal' : 'flat'" color="primary" prepend-icon="mdi-augmented-reality"
+                        :loading="arBusy" @click="scanRoomWithAR">
+                        {{ measuredRooms.length ? $t('quotes.scan.arAnother') : $t('quotes.scan.arStart') }}
+                    </v-btn>
+                    <v-btn size="small" variant="text" prepend-icon="mdi-pencil-ruler" @click="drawManually">
+                        {{ measuredRooms.length ? $t('quotes.scan.checkDrawing') : $t('quotes.scan.drawRoom') }}
+                    </v-btn>
+                </div>
+            </div>
+        </div>
+
         <!-- 4.2 / scan screen 1 — choose the space -->
-        <section v-else-if="step === 'space'" class="qs-card">
+        <section v-if="store.quote && step === 'space'" class="qs-card">
             <div class="qs-hero"><v-icon size="64" color="#16a34a">mdi-home-search-outline</v-icon></div>
             <h1 class="qs-title">{{ $t('quotes.scan.spaceTitle') }}</h1>
             <p class="qs-sub">{{ $t('quotes.scan.spaceSubtitle') }}</p>
@@ -21,15 +40,11 @@
             </div>
             <div class="qs-device"><v-icon size="16">mdi-cellphone-information</v-icon>{{ $t('quotes.scan.deviceStandard') }}</div>
             <v-btn class="qs-primary" size="large" rounded="lg" block @click="beginCapture">{{ $t('quotes.scan.start') }}</v-btn>
-            <v-btn v-if="arAvailable" class="mt-2" variant="tonal" color="primary" prepend-icon="mdi-augmented-reality" block
-                :loading="arBusy" @click="scanRoomWithAR">
-                {{ $t('quotes.scan.arStart') }}
-            </v-btn>
             <button type="button" class="qs-skip" @click="router.push(`/quotes/${uuid}/drawing`)">{{ $t('quotes.scan.skipToManual') }}</button>
         </section>
 
         <!-- 4.2.1 / scan screen 2 — guided capture -->
-        <section v-else-if="step === 'capture'" class="qs-card">
+        <section v-else-if="store.quote && step === 'capture'" class="qs-card">
             <div class="qs-capture-head">
                 <h1 class="qs-title">{{ $t('quotes.scan.captureTitle') }}</h1>
                 <div class="qs-progress">
@@ -47,15 +62,6 @@
             <div v-if="currentShot" class="qs-guide">
                 <v-icon>mdi-account-voice</v-icon>
                 <span>{{ $t(`quotes.scan.shots.${currentShot.key}.guide`) }}</span>
-            </div>
-
-            <div v-if="arAvailable" class="qs-ar-entry">
-                <div>
-                    <strong>{{ $t('quotes.scan.arTitle') }}</strong>
-                    <p>{{ $t('quotes.scan.arHint') }}</p>
-                </div>
-                <v-btn variant="tonal" color="primary" prepend-icon="mdi-augmented-reality" :loading="arBusy"
-                    @click="scanRoomWithAR">{{ $t('quotes.scan.arButton') }}</v-btn>
             </div>
 
             <div class="qs-shots">
@@ -101,7 +107,7 @@
 
 
         <!-- Scan screen 3 — the user's description -->
-        <section v-else class="qs-card">
+        <section v-else-if="store.quote" class="qs-card">
             <h1 class="qs-title">{{ $t('quotes.scan.describeTitle') }}</h1>
             <p class="qs-sub">{{ $t('quotes.scan.describeSubtitle') }}</p>
 
@@ -130,9 +136,10 @@
             <v-alert v-if="!online" type="warning" variant="tonal" density="compact" class="mt-3">{{ $t('quotes.scan.needsConnection') }}</v-alert>
             <div class="qs-capture-actions">
                 <v-btn variant="text" prepend-icon="mdi-arrow-left" @click="step = 'capture'">{{ $t('common.back') }}</v-btn>
-                <v-btn class="qs-primary" size="large" prepend-icon="mdi-creation" :loading="analysing" :disabled="!online" @click="analyse">{{ $t('quotes.scan.analyse') }}</v-btn>
+                <v-btn class="qs-primary" size="large" prepend-icon="mdi-creation" :loading="analysing" :disabled="!online || !measuredRooms.length" @click="analyse">{{ $t('quotes.scan.analyse') }}</v-btn>
             </div>
             <p v-if="analysing" class="qs-note">{{ $t('quotes.scan.analysing') }}</p>
+            <p v-else-if="!measuredRooms.length" class="qs-note">{{ $t('quotes.scan.measureBeforeAnalyse') }}</p>
         </section>
 
         <QuoteBottomNav v-if="store.quote" :quote-uuid="uuid" active="drawing" :bottom-inset="bottomInset"
@@ -153,12 +160,15 @@ import { extractVideoFrames, pickFile, takePhoto } from '@/utils/mediaCapture'
 import QuoteBottomNav from '@/components/quotes/QuoteBottomNav.vue'
 
 /**
- * Chapter 4 — quote from photos / video. Choose the space (4.2), capture it
- * with guidance (4.2.1), describe the materials by voice or text, and let the
- * AI build the drawing (shown on 4.2.2).
+ * Chapter 4 — quote from photos / video.
  *
- * Native AR capture is used when the device supports it. The guided photo and
- * video flow remains the fallback for unsupported devices.
+ * Measuring and identifying are separate, as the client specified:
+ *   1. Measure the room — with AR (ARCore) where the device supports it, or
+ *      by drawing it. That is where every size comes from.
+ *   2. Photograph it (guided shots or a walk-through video) and describe it.
+ *      The AI identifies the finishes, damp, outlets and switches, the
+ *      electrical cabinet, doors and windows — and adds them to the measured
+ *      room. It never estimates a size from a photo, which has no scale.
  */
 defineProps({ bottomInset: { type: Number, default: 0 } })
 
@@ -202,6 +212,9 @@ const doneShot = (key) => photosFor(key).length > 0 || videoFrames.value.length 
 // The device's real ARCore capability — the button simply isn't offered where
 // a scan cannot run, rather than offered and then failing.
 const arAvailable = computed(() => !!arSupport.value?.supported)
+// Rooms that have real measurements (AR or drawn) — what the photos attach to.
+const measuredRooms = computed(() => (store.drawing?.elements || []).filter((e) => e.type === 'room' && (e.points || []).length >= 3))
+const measuredNames = computed(() => measuredRooms.value.map((r) => r.label).filter(Boolean).join(', '))
 
 const currentShot = computed(() => shots.value.find((s) => s.required && !doneShot(s.key)) || shots.value.find((s) => !doneShot(s.key)) || null)
 const progress = computed(() => {
@@ -277,9 +290,8 @@ async function captureVideo() {
  *
  * The native scan has the user tap each floor corner and mark the doors and
  * windows; the result is real geometry in metres, so it becomes walls, floor,
- * ceiling and openings exactly like a hand-drawn room. The user lands on the
- * drawing screen to review and adjust it — measurements are a starting point,
- * not something to price unchecked.
+ * ceiling and openings exactly like a hand-drawn room. The user stays here to
+ * photograph the room next; the drawing is one tap away for adjustments.
  */
 async function scanRoomWithAR() {
     if (!arAvailable.value) {
@@ -313,7 +325,6 @@ async function scanRoomWithAR() {
 
         const openings = (result.openings || []).length
         showSnackbar(t('quotes.scan.arScanned', { corners: result.corners.length, openings }), 'success')
-        router.push(`/quotes/${uuid.value}/drawing`)
     } catch (e) {
         // Closing the scan is a choice, not a failure.
         if (e?.code === 'CANCELLED' || e?.message === 'CANCELLED') return
@@ -335,6 +346,11 @@ function arErrorMessage(e) {
         TRACKING_FAILED: 'arErrors.tracking',
     }
     return known[code] ? t(`quotes.scan.${known[code]}`) : t('quotes.scan.arFailed')
+}
+
+/** Draw (or check) the room by hand; the drawing screen offers the way back. */
+function drawManually() {
+    router.push({ path: `/quotes/${uuid.value}/drawing`, query: { from: 'scan' } })
 }
 
 async function removeAttachment(a) {
@@ -375,7 +391,12 @@ async function analyse() {
     })
     analysing.value = false
     if (!result.ok) {
-        const key = { ai_not_configured: 'quotes.scan.aiNotConfigured', ai_no_rooms: 'quotes.scan.aiNoRooms', no_images: 'quotes.scan.needMore' }[result.code]
+        const key = {
+            ai_not_configured: 'quotes.scan.aiNotConfigured',
+            ai_no_rooms: 'quotes.scan.aiNoRooms',
+            no_images: 'quotes.scan.needMore',
+            no_measured_room: 'quotes.scan.measureBeforeAnalyse',
+        }[result.code]
         showSnackbar(key ? t(key) : (result.message || t('quotes.scan.aiFailed')), 'error')
         return
     }
@@ -668,27 +689,46 @@ onBeforeUnmount(() => {
     flex-shrink: 0;
 }
 
-.qs-ar-entry {
+.qs-measure {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    margin: 12px 0;
-    padding: 12px;
-    border: 1px solid #bfdbfe;
-    border-radius: 12px;
-    background: #eef6ff;
+    align-items: flex-start;
+    gap: 10px;
+    margin-bottom: 12px;
+    padding: 12px 14px;
+    border: 1px solid #fde68a;
+    border-radius: 14px;
+    background: #fffbeb;
 }
 
-.qs-ar-entry p {
+.qs-measure--done {
+    border-color: #bbf7d0;
+    background: #f0fdf4;
+}
+
+.qs-measure-body {
+    flex: 1;
+    min-width: 0;
+}
+
+.qs-measure-body strong {
+    color: #111827;
+}
+
+.qs-measure-body p {
     margin: 2px 0 0;
     font-size: 12.5px;
-    color: #1d4ed8;
+    color: #4b5563;
 }
 
-.qs-ar-entry .v-btn {
+.qs-measure-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+}
+
+.qs-measure-actions .v-btn {
     text-transform: none;
-    flex-shrink: 0;
 }
 
 .qs-capture-actions {

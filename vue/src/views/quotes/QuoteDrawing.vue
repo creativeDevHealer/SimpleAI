@@ -11,6 +11,9 @@
                 </div>
             </div>
             <div class="qd-actions">
+                <!-- Came here from the photo scan to measure the room by hand -->
+                <v-btn v-if="route.query.from === 'scan'" size="small" variant="tonal" color="primary" prepend-icon="mdi-camera-outline"
+                    class="qd-units" @click="router.push(`/quotes/${quoteUuid}/scan`)">{{ $t('quotes.drawing.backToPhotos') }}</v-btn>
                 <v-btn icon size="small" variant="text" :disabled="!undoStack.length || readonly" :title="$t('quotes.drawing.undo')" @click="undo"><v-icon>mdi-undo</v-icon></v-btn>
                 <v-btn icon size="small" variant="text" :disabled="!redoStack.length || readonly" :title="$t('quotes.drawing.redo')" @click="redo"><v-icon>mdi-redo</v-icon></v-btn>
                 <v-btn icon size="small" variant="text" color="error" :disabled="!selected || readonly"

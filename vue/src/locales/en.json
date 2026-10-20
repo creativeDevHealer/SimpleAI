@@ -2252,7 +2252,8 @@
         "notePlaceholder": "Write a note…",
         "wallSummary": "Gross {gross} · openings {openings} · net {net}",
         "areaSummary": "Area {area} · perimeter {perimeter}"
-      }
+      },
+      "backToPhotos": "Back to photos"
     },
     "issues": {
       "titleErrors": "Complete the drawing first",
@@ -2548,8 +2549,8 @@
         }
       },
       "tipsTitle": "Tips for an accurate result",
-      "tips": "Use good light, keep the phone level, include corners and a little floor in every photo, and say or type the measurements you know.",
-      "deviceStandard": "Camera scan. Measurements are estimated by AI.",
+      "tips": "Use good light, keep the phone level, and show every wall, outlet, switch and any damp or cracks clearly.",
+      "deviceStandard": "Measurements come from AR or the drawing. The AI only identifies what it sees.",
       "arStart": "Measure the room with AR",
       "arTitle": "AR room measurement",
       "arButton": "Measure with AR",
@@ -2557,7 +2558,7 @@
       "arUnavailable": "AR measurement is not available on this device.",
       "arFailed": "The AR measurement didn't finish. Try again, or use photos instead.",
       "arNoRoom": "The scan didn't produce a usable room. Place at least three floor corners.",
-      "arScanned": "Room measured: {corners} corners, {openings} doors and windows. Check it on the drawing.",
+      "arScanned": "Room measured: {corners} corners, {openings} doors and windows. Now photograph it.",
       "arErrors": {
         "notInstalled": "Google Play Services for AR is needed. Install it from the Play Store and try again.",
         "tooOld": "Google Play Services for AR needs an update. Update it from the Play Store and try again.",
@@ -2569,7 +2570,7 @@
       "start": "Start scan",
       "skipToManual": "Skip to manual drawing",
       "captureTitle": "Capture the space",
-      "captureSubtitle": "Follow the steps. The AI measures from these photos.",
+      "captureSubtitle": "Follow the steps. The AI identifies finishes, damp, outlets and the electrical cabinet in these photos. It does not measure.",
       "statusWalls": "{done} of {total} walls captured",
       "statusFloor": "Floor not captured yet",
       "statusFloorDone": "Floor captured",
@@ -2624,8 +2625,8 @@
       "stopRecording": "Stop recording",
       "voiceUnavailable": "Voice input isn't available on this device. Type instead.",
       "needsConnection": "The AI scan needs an internet connection.",
-      "analyse": "Create drawing with AI",
-      "analysing": "The AI is reading the space. This can take up to a minute…",
+      "analyse": "Identify with AI",
+      "analysing": "The AI is looking through the photos. This can take up to a minute…",
       "prompts": {
         "wall": "What type of wall is it?",
         "floor": "What is the floor?",
@@ -2638,20 +2639,43 @@
       "confirmRestart": "Delete all photos and start again?",
       "aiNotConfigured": "AI isn't set up yet. Ask the inspectoAI admin to add the API key.",
       "aiNoRooms": "The AI couldn't recognize a room. Add clearer photos or describe the space.",
-      "aiFailed": "The AI couldn't analyze the images. Please try again."
+      "aiFailed": "The AI couldn't analyze the images. Please try again.",
+      "measureFirst": "Step 1: measure the room",
+      "measureHint": "Sizes come from the AR measurement or the drawing, never from photos. Measure first, then photograph the room so the AI can identify what is in it.",
+      "measured": "Room measured: {rooms}",
+      "measuredHint": "Now photograph it. The AI identifies the finishes, damp, outlets and the electrical cabinet, and adds them to this room.",
+      "arAnother": "Measure another room",
+      "drawRoom": "Draw the room",
+      "checkDrawing": "Check the drawing",
+      "measureBeforeAnalyse": "Measure the room with AR or draw it first. The AI identifies items in the photos but does not measure."
     },
     "scanResult": {
-      "title": "Drawing created from the scan",
+      "title": "What the AI found",
       "completed": "Scan completed",
       "overall": "Overall confidence {pct}%",
-      "detected": "Detected elements ({n})",
+      "detected": "Measured elements ({n})",
       "confidence": "{pct}% sure",
       "reviewTitle": "Needs checking",
       "reviewBlocking": "{n} elements need a material or a size before quantities can be calculated.",
       "continue": "Continue to quantities",
       "editDrawing": "Edit drawing",
       "openings": "Openings ({n})",
-      "noMaterial": "No material chosen"
+      "noMaterial": "No material chosen",
+      "findings": "Found in the photos ({n})",
+      "sizesFromAr": "Sizes from the AR measurement",
+      "sizesFromDrawing": "Sizes from the drawing",
+      "kinds": {
+        "damp": "Damp",
+        "mold": "Mold",
+        "leak": "Leak",
+        "crack": "Crack",
+        "electrical_panel": "Electrical cabinet",
+        "outlet": "Outlets",
+        "switch": "Switches",
+        "door": "Doors",
+        "window": "Windows",
+        "other": "Note"
+      }
     },
     "plan": {
       "title": "Quote from a PDF plan",

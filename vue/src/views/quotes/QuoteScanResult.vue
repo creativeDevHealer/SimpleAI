@@ -9,8 +9,24 @@
                 <div>
                     <strong>{{ $t('quotes.scanResult.completed') }}</strong>
                     <div v-if="overall != null">{{ $t('quotes.scanResult.overall', { pct: overall }) }}</div>
+                    <div v-if="sizesSource">{{ sizesSource }}</div>
                 </div>
             </div>
+
+            <!-- What the AI identified in the photos (it does not measure) -->
+            <section v-if="findings.length" class="qsr-found">
+                <h2>{{ $t('quotes.scanResult.findings', { n: findings.length }) }}</h2>
+                <div v-for="(f, i) in findings" :key="i" class="qsr-row">
+                    <v-icon size="22" :color="f.color">{{ f.icon }}</v-icon>
+                    <div class="qsr-row-text">
+                        <strong>{{ f.title }}</strong>
+                        <small v-if="f.detail">{{ f.detail }}</small>
+                    </div>
+                    <span v-if="f.confidence != null" class="qsr-conf" :class="{ 'qsr-conf--low': f.confidence < 60 }">
+                        <v-icon size="14">mdi-check</v-icon>{{ $t('quotes.scanResult.confidence', { pct: f.confidence }) }}
+                    </span>
+                </div>
+            </section>
 
             <div class="qsr-canvas">
                 <DrawingCanvas :drawing="drawing" :element-types="store.elementTypes" :type-geometry="store.typeGeometry"
@@ -131,6 +147,33 @@ const groups = computed(() => {
     }).filter(Boolean)
 })
 const detectedCount = computed(() => drawing.value.elements.filter((e) => e.type !== 'room').length)
+
+const FINDING_LOOK = {
+    damp: { icon: 'mdi-water-alert', color: '#2563eb' },
+    mold: { icon: 'mdi-bacteria-outline', color: '#15803d' },
+    leak: { icon: 'mdi-pipe-leak', color: '#0284c7' },
+    crack: { icon: 'mdi-wall', color: '#b45309' },
+    electrical_panel: { icon: 'mdi-flash-outline', color: '#d97706' },
+    outlet: { icon: 'mdi-power-socket-de', color: '#f59e0b' },
+    switch: { icon: 'mdi-light-switch', color: '#f59e0b' },
+    door: { icon: 'mdi-door', color: '#a16207' },
+    window: { icon: 'mdi-window-closed-variant', color: '#0284c7' },
+    other: { icon: 'mdi-information-outline', color: '#6b7280' },
+}
+const findings = computed(() => (drawing.value.meta?.findings || []).map((f) => {
+    const type = FINDING_LOOK[f.type] ? f.type : 'other'
+    return {
+        ...FINDING_LOOK[type],
+        title: t(`quotes.scanResult.kinds.${type}`) + (f.count > 1 ? ` × ${f.count}` : ''),
+        detail: [f.room, f.text].filter(Boolean).join(' · '),
+        confidence: f.confidence != null ? Math.round(f.confidence * 100) : null,
+    }
+}))
+// Sizes never come from the photos — say where they did come from.
+const sizesSource = computed(() => {
+    if (!findings.value.length && drawing.value.meta?.source === 'ai') return null
+    return (drawing.value.meta?.ar_scans || []).length ? t('quotes.scanResult.sizesFromAr') : t('quotes.scanResult.sizesFromDrawing')
+})
 
 async function continueToQuantities() {
     const list = store.validateLocal(drawing.value)
