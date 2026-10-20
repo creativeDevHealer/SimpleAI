@@ -196,7 +196,7 @@ const arSupport = ref(null)
 const arBusy = ref(false)
 
 const modes = [
-    { key: 'full', icon: 'mdi-home-floor-plan' },
+    { key: 'full', icon: 'mdi-floor-plan' },
     { key: 'room', icon: 'mdi-door-open' },
     { key: 'wall', icon: 'mdi-wall' },
 ]

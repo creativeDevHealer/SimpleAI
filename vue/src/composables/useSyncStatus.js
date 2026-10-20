@@ -614,7 +614,7 @@ export function useSyncStatus() {
       steps.push({
         id: "response_reports",
         label: t('common.responseReports'),
-        icon: "mdi-file-reply-outline",
+        icon: "mdi-file-send-outline",
         status: "pending",
       });
     }
