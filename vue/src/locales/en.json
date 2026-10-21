@@ -2558,7 +2558,7 @@
       "arUnavailable": "AR measurement is not available on this device.",
       "arFailed": "The AR measurement didn't finish. Try again, or use photos instead.",
       "arNoRoom": "The scan didn't produce a usable room. Place at least three floor corners.",
-      "arScanned": "Room measured: {corners} corners, {openings} doors and windows. Now photograph it.",
+      "arScanned": "Room measured: {corners} corners, {openings} doors and windows, {points} outlets and switches. Now photograph it.",
       "arErrors": {
         "notInstalled": "Google Play Services for AR is needed. Install it from the Play Store and try again.",
         "tooOld": "Google Play Services for AR needs an update. Update it from the Play Store and try again.",
@@ -2650,7 +2650,9 @@
       "checkDrawing": "Check the drawing",
       "measureBeforeAnalyse": "Measure the room with AR or draw it first. The AI identifies items in the photos but does not measure.",
       "startAr": "Start scan with the AR camera",
-      "arCheckNote": "AR check on this phone: {reason}"
+      "arCheckNote": "AR check on this phone: {reason}",
+      "arOutlet": "Outlet",
+      "arSwitch": "Switch"
     },
     "scanResult": {
       "title": "What the AI found",

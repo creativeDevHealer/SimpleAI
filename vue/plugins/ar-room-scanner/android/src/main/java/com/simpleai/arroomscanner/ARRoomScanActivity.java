@@ -32,9 +32,11 @@ import com.google.ar.core.Anchor;
 import com.google.ar.core.ArCoreApk;
 import com.google.ar.core.Camera;
 import com.google.ar.core.Config;
+import com.google.ar.core.DepthPoint;
 import com.google.ar.core.Frame;
 import com.google.ar.core.HitResult;
 import com.google.ar.core.Plane;
+import com.google.ar.core.Point;
 import com.google.ar.core.Pose;
 import com.google.ar.core.Session;
 import com.google.ar.core.Trackable;
@@ -102,6 +104,11 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
     static final String EXTRA_OUT_OPENING_WIDTH = "out_openingWidth";
     static final String EXTRA_OUT_OPENING_HEIGHT = "out_openingHeight";
     static final String EXTRA_OUT_OPENING_TYPE = "out_openingType";
+    // Electrical points (outlets, switches) marked on a wall.
+    static final String EXTRA_OUT_POINT_WALL = "out_pointWall";
+    static final String EXTRA_OUT_POINT_OFFSET = "out_pointOffset";
+    static final String EXTRA_OUT_POINT_HEIGHT = "out_pointHeight";
+    static final String EXTRA_OUT_POINT_TYPE = "out_pointType";
     static final String EXTRA_OUT_ERROR_CODE = "out_errorCode";
     static final String EXTRA_OUT_ERROR_MESSAGE = "out_errorMessage";
 
@@ -132,6 +139,12 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
     private static final float MIN_OPENING_HEIGHT_M = 0.2f;
     private static final float MAX_OPENING_HEIGHT_M = 3.5f;
     private static final int MAX_CORNERS = 24;
+    /** A hit this close to the floor height counts as on the floor. */
+    private static final float FLOOR_TOLERANCE_M = 0.15f;
+    /** Smaller horizontal patches are ignored when choosing the floor. */
+    private static final float MIN_FLOOR_AREA_M2 = 0.1f;
+    /** A lower horizontal plane this far below the current one replaces it (a counter is not the floor). */
+    private static final float FLOOR_SWITCH_DROP_M = 0.3f;
     private static final long TRACKING_TIMEOUT_MS = 40_000L;
 
     private static final int PHASE_CORNERS = 0;
@@ -140,6 +153,8 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
     private static final int OPENING_NONE = 0;
     private static final int OPENING_DOOR = 1;
     private static final int OPENING_WINDOW = 2;
+    private static final int MARK_OUTLET = 3;
+    private static final int MARK_SWITCH = 4;
 
     // ---- Views -------------------------------------------------------------
 
@@ -152,6 +167,7 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
     private Button primaryButton;
     private Button doorButton;
     private Button windowButton;
+    private Button addPointButton;
     private LinearLayout openingRow;
 
     private GestureDetector gestureDetector;
@@ -187,6 +203,9 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
 
     private final List<PlacedCorner> corners = new ArrayList<>();
     private final List<MarkedOpening> openings = new ArrayList<>();
+    private final List<MarkedPoint> points = new ArrayList<>();
+    /** What was marked, in order, so Undo removes the latest door, window or point. */
+    private final List<Character> markOrder = new ArrayList<>();
     private OpeningTap pendingOpeningTap;
 
     private Plane floorPlane;
@@ -377,7 +396,10 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
 
                 @Override
                 public boolean onSingleTapUp(MotionEvent event) {
-                    queueTap(event.getX(), event.getY());
+                    // A tap anywhere places the point at the "+" in the middle
+                    // of the screen, not under the finger: the finger hides the
+                    // spot it touches, and the "+" is what the user is aiming.
+                    queueCentreTap();
                     return true;
                 }
 
@@ -435,10 +457,24 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
         openingRow = new LinearLayout(this);
         openingRow.setOrientation(LinearLayout.HORIZONTAL);
         openingRow.setVisibility(View.GONE);
-        doorButton = addButton(openingRow, "Mark door", view -> beginOpening(OPENING_DOOR));
-        windowButton = addButton(openingRow, "Mark window", view -> beginOpening(OPENING_WINDOW));
+        doorButton = addButton(openingRow, "Door", view -> beginOpening(OPENING_DOOR));
+        windowButton = addButton(openingRow, "Window", view -> beginOpening(OPENING_WINDOW));
+        addButton(openingRow, "Outlet", view -> beginOpening(MARK_OUTLET));
+        addButton(openingRow, "Switch", view -> beginOpening(MARK_SWITCH));
         controls.addView(
             openingRow,
+            new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        );
+
+        // The main action, big and obvious: put a point where the "+" is.
+        LinearLayout addRow = new LinearLayout(this);
+        addRow.setOrientation(LinearLayout.HORIZONTAL);
+        addPointButton = addButton(addRow, "+  Add corner here", view -> queueCentreTap());
+        addPointButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f);
+        addPointButton.setBackgroundColor(Color.rgb(34, 160, 80));
+        addPointButton.setTextColor(Color.WHITE);
+        controls.addView(
+            addRow,
             new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         );
 
@@ -480,6 +516,11 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
 
     private void queueTap(float x, float y) {
         tapQueue.offer(new float[] { x, y });
+    }
+
+    /** A point at the centre "+", resolved on the GL thread against the viewport. */
+    private void queueCentreTap() {
+        queueTap(-1f, -1f);
     }
 
     private void onPrimaryPressed() {
@@ -527,13 +568,16 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
 
         if (currentPhase == PHASE_CORNERS) {
             openingRow.setVisibility(View.GONE);
+            addPointButton.setVisibility(View.VISIBLE);
+            addPointButton.setText(placed == 0 ? "+  Add first corner here" : "+  Add corner " + (placed + 1) + " here");
             primaryButton.setText(placed >= 3 ? "Close room (" + placed + ")" : "Close room");
             primaryButton.setEnabled(placed >= 3);
             undoButton.setEnabled(placed > 0);
             hintView.setText(
                 placed == 0
-                    ? "Tap each corner of the floor, in order around the room."
-                    : "Corner " + placed + " placed. Keep going around the room, then close it."
+                    ? "Aim the + at a corner where two walls meet, then tap. Floor level is best; "
+                        + "if furniture is in the way, aim at the same corner line higher up the wall."
+                    : "Corner " + placed + " placed. Go around the room in order, then Close room."
             );
         } else {
             openingRow.setVisibility(View.VISIBLE);
@@ -541,14 +585,26 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
             primaryButton.setEnabled(true);
             undoButton.setEnabled(true);
             int pending = pendingOpeningType.get();
+            int pointsMarked = points.size();
             if (pending == OPENING_NONE) {
+                addPointButton.setVisibility(View.GONE);
                 hintView.setText(
-                    "Room closed with " + placed + " corners, " + marked + " opening(s). Mark a door or window, or finish."
+                    "Room closed: " + placed + " corners, " + marked + " door(s)/window(s), " + pointsMarked
+                        + " electrical point(s). Choose what to mark, or Finish."
                 );
+            } else if (pending == MARK_OUTLET || pending == MARK_SWITCH) {
+                addPointButton.setVisibility(View.VISIBLE);
+                addPointButton.setText(pending == MARK_OUTLET ? "+  Mark outlet here" : "+  Mark switch here");
+                hintView.setText((pending == MARK_OUTLET ? "Outlet" : "Switch") + ": aim the + at it on the wall and tap.");
             } else {
+                addPointButton.setVisibility(View.VISIBLE);
+                boolean second = pendingOpeningTap != null;
+                addPointButton.setText(second ? "+  Mark top corner here" : "+  Mark bottom corner here");
                 hintView.setText(
                     (pending == OPENING_DOOR ? "Door: " : "Window: ") +
-                    "tap one bottom corner, then the opposite top corner, on the wall."
+                    (second
+                        ? "now aim the + at the opposite TOP corner and tap."
+                        : "aim the + at one BOTTOM corner on the wall and tap.")
                 );
             }
         }
@@ -694,7 +750,8 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
             case EXCESSIVE_MOTION:
                 return "Moving too fast. Slow the phone down.";
             case INSUFFICIENT_FEATURES:
-                return "Not enough detail to track. Point at a textured surface.";
+                // Plain white walls and tiles are the usual cause indoors.
+                return "Not enough detail to track. Aim at tile joints, a skirting board or furniture edges, and move slowly.";
             case CAMERA_UNAVAILABLE:
                 return "The camera is being used by another app.";
             case BAD_STATE:
@@ -732,8 +789,17 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
         while (candidate != null && candidate.getSubsumedBy() != null) {
             candidate = candidate.getSubsumedBy();
         }
+        Plane lowest = findFloorPlane(currentSession);
         if (candidate == null || candidate.getTrackingState() != TrackingState.TRACKING) {
-            candidate = findFloorPlane(currentSession);
+            candidate = lowest;
+        } else if (lowest != null && lowest.getCenterPose().ty() < candidate.getCenterPose().ty() - FLOOR_SWITCH_DROP_M) {
+            // What we took for the floor was a counter or a table: the real
+            // floor is lower. Corners keep their position (only x and z are
+            // used); the floor height moves down with it.
+            candidate = lowest;
+            if (lockedFloorY != null) {
+                lockedFloorY = lowest.getCenterPose().ty();
+            }
         }
         floorPlane = candidate;
         if (floorPlane != null) {
@@ -748,8 +814,14 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
         }
     }
 
+    /**
+     * The floor is the LOWEST real horizontal surface, not the largest: in a
+     * kitchen the countertop is often the first and biggest plane ARCore
+     * finds, and measuring on it puts every corner at the counter's edge.
+     */
     private Plane findFloorPlane(Session currentSession) {
         Plane best = null;
+        float bestY = Float.MAX_VALUE;
         float bestArea = 0f;
         for (Plane plane : currentSession.getAllTrackables(Plane.class)) {
             if (plane.getTrackingState() != TrackingState.TRACKING || plane.getSubsumedBy() != null) {
@@ -758,13 +830,17 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
             if (plane.getType() != Plane.Type.HORIZONTAL_UPWARD_FACING) {
                 continue;
             }
-            if (lockedFloorY != null && Math.abs(plane.getCenterPose().ty() - lockedFloorY) > 0.25f) {
+            float area = plane.getExtentX() * plane.getExtentZ();
+            if (area < MIN_FLOOR_AREA_M2) {
                 continue;
             }
-            float area = plane.getExtentX() * plane.getExtentZ();
-            if (area > bestArea) {
-                bestArea = area;
+            float y = plane.getCenterPose().ty();
+            boolean lower = y < bestY - 0.05f;
+            boolean sameLevelBigger = Math.abs(y - bestY) <= 0.05f && area > bestArea;
+            if (best == null || lower || sameLevelBigger) {
                 best = plane;
+                bestY = y;
+                bestArea = area;
             }
         }
         return best;
@@ -780,6 +856,11 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
 
         float[] tap;
         while ((tap = tapQueue.poll()) != null) {
+            if (tap[0] < 0f || tap[1] < 0f) {
+                // Centre "+" taps are resolved here, against the viewport.
+                tap[0] = displayRotationHelper.getViewportWidth() / 2f;
+                tap[1] = displayRotationHelper.getViewportHeight() / 2f;
+            }
             if (phase.get() == PHASE_CORNERS) {
                 handleCornerTap(frame, tap[0], tap[1]);
             } else {
@@ -816,9 +897,14 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
             // silently swallowed as opening taps.
             pendingOpeningTap = null;
             pendingOpeningType.set(OPENING_NONE);
-        } else if (!openings.isEmpty()) {
-            openings.remove(openings.size() - 1);
-            openingCount.set(openings.size());
+        } else if (!markOrder.isEmpty()) {
+            char last = markOrder.remove(markOrder.size() - 1);
+            if (last == 'p' && !points.isEmpty()) {
+                points.remove(points.size() - 1);
+            } else if (!openings.isEmpty()) {
+                openings.remove(openings.size() - 1);
+                openingCount.set(openings.size());
+            }
         } else {
             // Nothing marked yet, so let the user go back to editing corners.
             phase.set(PHASE_CORNERS);
@@ -833,7 +919,7 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
         }
         FloorPoint point = resolveFloorPoint(frame, screenX, screenY, scratchPoint);
         if (point == null) {
-            toast("No floor there yet. Sweep the phone over the floor until the grid reaches that spot.");
+            toast("The floor isn't found yet. Sweep the phone slowly over the floor (tile joints help), then aim again.");
             return;
         }
 
@@ -853,7 +939,7 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
             toast("Lost tracking for a moment. Try that corner again.");
             return;
         }
-        corners.add(new PlacedCorner(anchor, point.hit == null));
+        corners.add(new PlacedCorner(anchor, point.extrapolated));
         cornerCount.set(corners.size());
         if (lockedFloorY == null) {
             lockedFloorY = point.y;
@@ -862,52 +948,74 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
     }
 
     /**
-     * Resolves a screen position to a point on the floor.
+     * Resolves a screen position (the centre "+") to a point on the floor.
      *
-     * <p>First choice is a genuine ARCore hit test that lands inside a
-     * horizontal upward-facing plane's detected polygon. If that misses but a
-     * floor plane is locked, the camera ray is intersected with that plane's
-     * infinite extension - the standard way measuring apps let you tap a far
-     * corner that ARCore has not meshed yet. Those points are flagged so they
-     * reduce the reported confidence.
+     * <p>The camera ray is followed through every surface ARCore reports, in
+     * order of distance:
+     * <ul>
+     *   <li>a floor-level hit (plane, depth or feature point within
+     *       {@link #FLOOR_TOLERANCE_M} of the floor) is the corner itself;</li>
+     *   <li>a horizontal surface above the floor - a counter, a table - is
+     *       looked past, never measured on;</li>
+     *   <li>a wall (vertical plane), or a depth/feature point above the floor,
+     *       is dropped straight down to the floor. A room corner is a vertical
+     *       line, so aiming at it higher up - above a kitchen counter or a
+     *       bathroom cabinet - gives the same floor position as at its foot.</li>
+     * </ul>
+     * If nothing is hit, the ray is intersected with the floor's infinite
+     * plane, so a corner on a part of the floor ARCore has not meshed yet
+     * (white tiles, poor light) still lands where the "+" is. Those points are
+     * flagged and lower the reported confidence.
      */
     private FloorPoint resolveFloorPoint(Frame frame, float screenX, float screenY, float[] out) {
+        if (floorPlane == null && lockedFloorY == null) {
+            return null;
+        }
+        float floorY = lockedFloorY != null ? lockedFloorY : floorPoint[1];
+
         for (HitResult hit : frame.hitTest(screenX, screenY)) {
-            Trackable trackable = hit.getTrackable();
-            if (!(trackable instanceof Plane)) {
-                continue;
-            }
-            Plane plane = (Plane) trackable;
-            if (plane.getType() != Plane.Type.HORIZONTAL_UPWARD_FACING) {
-                continue;
-            }
-            if (plane.getTrackingState() != TrackingState.TRACKING || !plane.isPoseInPolygon(hit.getHitPose())) {
-                continue;
-            }
             if (hit.getDistance() <= 0f || hit.getDistance() > MAX_CORNER_DISTANCE_M) {
                 continue;
             }
-            if (lockedFloorY != null && Math.abs(hit.getHitPose().ty() - lockedFloorY) > 0.3f) {
-                continue;
-            }
             Pose pose = hit.getHitPose();
-            return new FloorPoint(pose.tx(), pose.ty(), pose.tz(), hit);
+            Trackable trackable = hit.getTrackable();
+            float aboveFloor = pose.ty() - floorY;
+
+            if (trackable instanceof Plane) {
+                Plane plane = (Plane) trackable;
+                if (plane.getTrackingState() != TrackingState.TRACKING || !plane.isPoseInPolygon(pose)) {
+                    continue;
+                }
+                if (plane.getType() == Plane.Type.HORIZONTAL_UPWARD_FACING) {
+                    if (Math.abs(aboveFloor) <= FLOOR_TOLERANCE_M) {
+                        return new FloorPoint(pose.tx(), floorY, pose.tz(), hit, false);
+                    }
+                    continue; // a counter or table: look past it
+                }
+                if (plane.getType() == Plane.Type.VERTICAL) {
+                    return new FloorPoint(pose.tx(), floorY, pose.tz(), null, false);
+                }
+                continue; // a ceiling
+            }
+
+            // A depth or feature point on the floor, or on a wall above it.
+            if ((trackable instanceof DepthPoint || trackable instanceof Point) && aboveFloor >= -FLOOR_TOLERANCE_M) {
+                return new FloorPoint(pose.tx(), floorY, pose.tz(), null, false);
+            }
         }
 
-        if (floorPlane == null) {
-            return null;
-        }
         int width = displayRotationHelper.getViewportWidth();
         int height = displayRotationHelper.getViewportHeight();
         if (!RoomGeometry.screenPointToRay(viewProjection, screenX, screenY, width, height, rayOrigin, rayDirection)) {
             return null;
         }
-        float t = RoomGeometry.rayPlaneDistance(rayOrigin, rayDirection, floorPoint, floorNormal);
+        float[] planePoint = new float[] { floorPoint[0], floorY, floorPoint[2] };
+        float t = RoomGeometry.rayPlaneDistance(rayOrigin, rayDirection, planePoint, floorNormal);
         if (t <= 0f || t > MAX_CORNER_DISTANCE_M) {
             return null;
         }
         RoomGeometry.pointOnRay(rayOrigin, rayDirection, t, out);
-        return new FloorPoint(out[0], out[1], out[2], null);
+        return new FloorPoint(out[0], floorY, out[2], null, true);
     }
 
     // ---- Openings ----------------------------------------------------------
@@ -915,11 +1023,27 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
     private void handleOpeningTap(float screenX, float screenY) {
         int type = pendingOpeningType.get();
         if (type == OPENING_NONE) {
+            toast("Choose what to mark first: Door, Window, Outlet or Switch.");
             return;
         }
         int width = displayRotationHelper.getViewportWidth();
         int height = displayRotationHelper.getViewportHeight();
         if (!RoomGeometry.screenPointToRay(viewProjection, screenX, screenY, width, height, rayOrigin, rayDirection)) {
+            return;
+        }
+
+        if (type == MARK_OUTLET || type == MARK_SWITCH) {
+            WallHit hit = intersectAnyWall(rayOrigin, rayDirection);
+            if (hit == null) {
+                toast("Aim the + at a wall of the room you just closed.");
+                return;
+            }
+            float floorY = lockedFloorY != null ? lockedFloorY : 0f;
+            float heightM = Math.max(0f, hit.y - floorY);
+            points.add(new MarkedPoint(hit.wallIndex, hit.along, heightM, type == MARK_OUTLET ? "outlet" : "switch", hit.y));
+            markOrder.add('p');
+            pendingOpeningType.set(OPENING_NONE);
+            runOnUiThread(this::updateControls);
             return;
         }
 
@@ -966,6 +1090,7 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
         openings.add(
             new MarkedOpening(hit.wallIndex, offset, widthM, heightM, type == OPENING_DOOR ? "door" : "window", rect)
         );
+        markOrder.add('o');
         openingCount.set(openings.size());
         pendingOpeningTap = null;
         pendingOpeningType.set(OPENING_NONE);
@@ -1153,6 +1278,20 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
             );
         }
 
+        for (MarkedPoint point : points) {
+            if (point.wallIndex >= n) {
+                continue;
+            }
+            float[] marker = buildOpeningRect(
+                point.wallIndex,
+                Math.max(0f, point.along - 0.06f),
+                point.along + 0.06f,
+                point.worldY - 0.06f,
+                point.worldY + 0.06f
+            );
+            lineRenderer.draw(viewProjection, marker, 4, GLES20.GL_LINE_LOOP, 1f, 0.85f, 0.1f, 1f, 6f, 6f);
+        }
+
         if (pendingOpeningTap != null && n >= 3) {
             float[] marker = buildOpeningRect(
                 pendingOpeningTap.wallIndex,
@@ -1228,6 +1367,19 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
             outcome.openingWidths[i] = opening.widthM;
             outcome.openingHeights[i] = opening.heightM;
             outcome.openingTypes[i] = opening.type;
+        }
+
+        int pointCount = points.size();
+        outcome.pointWalls = new int[pointCount];
+        outcome.pointOffsets = new float[pointCount];
+        outcome.pointHeights = new float[pointCount];
+        outcome.pointTypes = new String[pointCount];
+        for (int i = 0; i < pointCount; i++) {
+            MarkedPoint point = points.get(i);
+            outcome.pointWalls[i] = point.wallIndex;
+            outcome.pointOffsets[i] = point.along;
+            outcome.pointHeights[i] = point.heightM;
+            outcome.pointTypes[i] = point.type;
         }
 
         // Confidence is built only from things we actually measured.
@@ -1367,6 +1519,10 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
         data.putExtra(EXTRA_OUT_OPENING_WIDTH, outcome.openingWidths);
         data.putExtra(EXTRA_OUT_OPENING_HEIGHT, outcome.openingHeights);
         data.putExtra(EXTRA_OUT_OPENING_TYPE, outcome.openingTypes);
+        data.putExtra(EXTRA_OUT_POINT_WALL, outcome.pointWalls);
+        data.putExtra(EXTRA_OUT_POINT_OFFSET, outcome.pointOffsets);
+        data.putExtra(EXTRA_OUT_POINT_HEIGHT, outcome.pointHeights);
+        data.putExtra(EXTRA_OUT_POINT_TYPE, outcome.pointTypes);
         setResult(RESULT_OK, data);
         finish();
     }
@@ -1394,14 +1550,17 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
         final float x;
         final float y;
         final float z;
-        /** Null when the point was extrapolated rather than hit-tested. */
+        /** The floor hit to anchor on; null when the point was projected or extrapolated. */
         final HitResult hit;
+        /** True when no surface was hit and the floor's infinite plane was used. */
+        final boolean extrapolated;
 
-        FloorPoint(float x, float y, float z, HitResult hit) {
+        FloorPoint(float x, float y, float z, HitResult hit, boolean extrapolated) {
             this.x = x;
             this.y = y;
             this.z = z;
             this.hit = hit;
+            this.extrapolated = extrapolated;
         }
     }
 
@@ -1464,5 +1623,28 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
         float[] openingWidths = new float[0];
         float[] openingHeights = new float[0];
         String[] openingTypes = new String[0];
+        int[] pointWalls = new int[0];
+        float[] pointOffsets = new float[0];
+        float[] pointHeights = new float[0];
+        String[] pointTypes = new String[0];
+    }
+
+    /** An outlet or switch marked on a wall: which wall, how far along it, how high. */
+    private static final class MarkedPoint {
+
+        final int wallIndex;
+        final float along;
+        final float heightM;
+        final String type;
+        /** World height, for drawing the marker. */
+        final float worldY;
+
+        MarkedPoint(int wallIndex, float along, float heightM, String type, float worldY) {
+            this.wallIndex = wallIndex;
+            this.along = along;
+            this.heightM = heightM;
+            this.type = type;
+            this.worldY = worldY;
+        }
     }
 }

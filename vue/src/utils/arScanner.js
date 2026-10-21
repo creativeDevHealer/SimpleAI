@@ -1,6 +1,6 @@
 import { Capacitor } from "@capacitor/core";
 
-import { makeRoomFromPolygon, newElementId } from "./drawingOps.js";
+import { makeRoomFromPolygon, newElementId, squareCorners } from "./drawingOps.js";
 
 /**
  * AR room measurement, backed by the ar-room-scanner plugin (ARCore on
@@ -110,6 +110,27 @@ export async function cancelRoomScan() {
 }
 
 /**
+ * The scan with its outline squared up (see `squareCorners`), when the room
+ * is right-angled. Doors, windows, outlets and switches follow their wall:
+ * their distance along it is stretched with it. `squared` says whether
+ * anything changed, and is kept with the drawing.
+ */
+export function squareRoomScan(result) {
+  const corners = (result?.corners || []).map((c) => [Number(c.x), Number(c.z)]);
+  const square = squareCorners(corners);
+  if (!square) return { ...result, squared: false };
+  const along = (list) =>
+    (list || []).map((item) => ({ ...item, offsetM: (Number(item.offsetM) || 0) * (square.scale[item.wallIndex] ?? 1) }));
+  return {
+    ...result,
+    corners: square.corners.map(([x, z]) => ({ x, z })),
+    openings: along(result.openings),
+    points: along(result.points),
+    squared: true,
+  };
+}
+
+/**
  * The scanned room as drawing elements: the room, one wall per traced edge,
  * floor, ceiling, and the doors and windows attached to their walls.
  *
@@ -148,7 +169,47 @@ export function roomScanToElements(result, { types = [], elements = [], defaultM
     })
     .filter((op) => op && op.width > 0 && op.height > 0);
 
-  return [...room, ...openings];
+  // Outlets and switches: electrical points just inside their wall, counted
+  // and priced like any electrical point drawn by hand.
+  const roomEl = room.find((el) => el.type === "room");
+  const byCode = Object.fromEntries(types.map((t) => [t.code, t]));
+  const electricalAllowed = !types.length || (byCode.electrical && byCode.electrical.is_active !== false);
+  const centre = roomEl.points.reduce((acc, p) => [acc[0] + p[0] / roomEl.points.length, acc[1] + p[1] / roomEl.points.length], [0, 0]);
+  const electrical = !electricalAllowed
+    ? []
+    : (result?.points || [])
+        .map((point) => {
+          const wall = walls[point.wallIndex];
+          if (!wall) return null;
+          const [a, b] = wall.points;
+          const length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+          const ux = (b[0] - a[0]) / length;
+          const uy = (b[1] - a[1]) / length;
+          const along = Math.max(0, Math.min(length, Number(point.offsetM) || 0));
+          const onWall = [a[0] + ux * along, a[1] + uy * along];
+          // Step 15 cm into the room, so the point sits inside it on the plan.
+          let nx = -uy;
+          let ny = ux;
+          if ((centre[0] - onWall[0]) * nx + (centre[1] - onWall[1]) * ny < 0) {
+            nx = -nx;
+            ny = -ny;
+          }
+          const position = [Math.round((onWall[0] + nx * 0.15) * 10000) / 10000, Math.round((onWall[1] + ny * 0.15) * 10000) / 10000];
+          const type = point.type === "switch" ? "switch" : "outlet";
+          const el = {
+            id: newElementId("electrical"),
+            type: "electrical",
+            room: roomEl.id,
+            label: labels[type] || (type === "switch" ? "Switch" : "Outlet"),
+            points: [position],
+            count: 1,
+          };
+          const materialId = typeof defaultMaterial === "function" ? defaultMaterial("electrical") : null;
+          return materialId ? { ...el, materialId } : el;
+        })
+        .filter(Boolean);
+
+  return [...room, ...openings, ...electrical];
 }
 
 /** What the scan measured, kept with the drawing so the source stays auditable. */
@@ -160,6 +221,8 @@ export function roomScanMeta(result) {
     confidence: Number.isFinite(Number(result.confidence)) ? Number(result.confidence) : null,
     corners: (result.corners || []).length,
     openings: (result.openings || []).length,
+    points: (result.points || []).length,
+    squared: !!result.squared,
     wall_height_m: Number(result.wallHeightM) || null,
     device_supports_depth: !!result.deviceSupportsDepth,
     scanned_at: new Date().toISOString(),

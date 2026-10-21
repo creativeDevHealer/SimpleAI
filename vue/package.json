@@ -10,7 +10,7 @@
     "build:app": "cross-env APP_BUILD=true vite build",
     "preview": "vite preview",
     "test:folders": "node --test tests/folderHierarchy.test.js",
-    "test:quotes": "node --test tests/quoteCalc.test.js tests/drawingOps.test.js",
+    "test:quotes": "node --test tests/quoteCalc.test.js tests/drawingOps.test.js tests/arScanner.test.js",
     "lint:oxlint": "oxlint . --fix -D correctness --ignore-path .gitignore",
     "lint:eslint": "eslint . --fix",
     "lint": "run-s lint:*",

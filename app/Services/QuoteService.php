@@ -547,6 +547,8 @@ class QuoteService
                         'confidence'            => $num('confidence') !== null ? max(0.0, min(1.0, $num('confidence'))) : null,
                         'corners'               => (int) ($scan['corners'] ?? 0),
                         'openings'              => (int) ($scan['openings'] ?? 0),
+                        'points'                => (int) ($scan['points'] ?? 0),
+                        'squared'               => !empty($scan['squared']),
                         'wall_height_m'         => $num('wall_height_m'),
                         'device_supports_depth' => !empty($scan['device_supports_depth']),
                         'scanned_at'            => $txt($scan['scanned_at'] ?? '', 40),

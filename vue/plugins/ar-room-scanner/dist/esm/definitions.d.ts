@@ -47,11 +47,19 @@ export interface RoomScanResult {
     wallHeightM: number;
     /** Empty when the user marked no doors or windows. */
     openings: RoomOpening[];
+    /** Outlets and switches marked on the walls; empty when none were marked. */
+    points: RoomPoint[];
     /** 0..1, derived from tracking quality and geometry sanity checks. */
     confidence: number;
     method: RoomScanMethod;
     /** True when the ARCore session reported hardware depth support. */
     deviceSupportsDepth: boolean;
+}
+export interface RoomPoint {
+    wallIndex: number;
+    offsetM: number;
+    heightM: number;
+    type: 'outlet' | 'switch';
 }
 export interface RoomScanProgress {
     cornersPlaced: number;

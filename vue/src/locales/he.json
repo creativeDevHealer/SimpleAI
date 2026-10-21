@@ -2558,7 +2558,7 @@
       "arUnavailable": "מדידת AR לא זמינה במכשיר הזה.",
       "arFailed": "מדידת ה-AR לא הושלמה. נסה שוב, או השתמש בתמונות.",
       "arNoRoom": "הסריקה לא הפיקה חדר תקין. יש לסמן לפחות שלוש פינות רצפה.",
-      "arScanned": "החדר נמדד: {corners} פינות, {openings} דלתות וחלונות. עכשיו צלם אותו.",
+      "arScanned": "החדר נמדד: {corners} פינות, {openings} דלתות וחלונות, {points} שקעים ומפסקים. עכשיו צלם אותו.",
       "arErrors": {
         "notInstalled": "נדרש Google Play Services for AR. התקן אותו מחנות Play ונסה שוב.",
         "tooOld": "Google Play Services for AR דורש עדכון. עדכן אותו מחנות Play ונסה שוב.",
@@ -2650,7 +2650,9 @@
       "checkDrawing": "בדיקת השרטוט",
       "measureBeforeAnalyse": "קודם מודדים את החדר ב-AR או משרטטים אותו. ה-AI מזהה פריטים בתמונות אבל לא מודד.",
       "startAr": "התחלת סריקה במצלמת AR",
-      "arCheckNote": "בדיקת AR בטלפון הזה: {reason}"
+      "arCheckNote": "בדיקת AR בטלפון הזה: {reason}",
+      "arOutlet": "שקע",
+      "arSwitch": "מפסק"
     },
     "scanResult": {
       "title": "מה ה-AI מצא",

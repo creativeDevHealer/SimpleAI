@@ -229,6 +229,24 @@ public class ARRoomScannerPlugin extends Plugin implements RoomScanBridge.Progre
             }
         }
 
+        // Outlets and switches marked on the walls.
+        JSArray points = new JSArray();
+        int[] pointWalls = data.getIntArrayExtra(ARRoomScanActivity.EXTRA_OUT_POINT_WALL);
+        float[] pointOffsets = data.getFloatArrayExtra(ARRoomScanActivity.EXTRA_OUT_POINT_OFFSET);
+        float[] pointHeights = data.getFloatArrayExtra(ARRoomScanActivity.EXTRA_OUT_POINT_HEIGHT);
+        String[] pointTypes = data.getStringArrayExtra(ARRoomScanActivity.EXTRA_OUT_POINT_TYPE);
+        if (pointWalls != null && pointOffsets != null && pointHeights != null && pointTypes != null) {
+            int count = Math.min(pointWalls.length, Math.min(pointOffsets.length, Math.min(pointHeights.length, pointTypes.length)));
+            for (int i = 0; i < count; i++) {
+                JSObject point = new JSObject();
+                point.put("wallIndex", pointWalls[i]);
+                point.put("offsetM", (double) pointOffsets[i]);
+                point.put("heightM", (double) pointHeights[i]);
+                point.put("type", pointTypes[i]);
+                points.put(point);
+            }
+        }
+
         String method = data.getStringExtra(ARRoomScanActivity.EXTRA_OUT_METHOD);
         if (method == null) {
             method = ARRoomScanActivity.METHOD_MANUAL;
@@ -238,6 +256,7 @@ public class ARRoomScannerPlugin extends Plugin implements RoomScanBridge.Progre
         response.put("corners", corners);
         response.put("wallHeightM", (double) data.getFloatExtra(ARRoomScanActivity.EXTRA_OUT_WALL_HEIGHT, ARRoomScanActivity.DEFAULT_WALL_HEIGHT_M));
         response.put("openings", openings);
+        response.put("points", points);
         response.put("confidence", (double) data.getFloatExtra(ARRoomScanActivity.EXTRA_OUT_CONFIDENCE, 0f));
         response.put("method", method);
         response.put("deviceSupportsDepth", data.getBooleanExtra(ARRoomScanActivity.EXTRA_OUT_DEPTH, false));

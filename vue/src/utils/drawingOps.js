@@ -144,6 +144,89 @@ export function makeRoomFromPolygon(corners, { types = [], elements = [], defaul
   return out;
 }
 
+/**
+ * Square up a room traced by hand (in AR, corner by corner).
+ *
+ * Tapped corners are never exact, so a rectangular room comes back with
+ * 87° and 93° corners and looks crooked on the drawing. When every wall is
+ * within `toleranceDeg` of a common right-angle grid, each wall is snapped to
+ * that grid and the outline is closed exactly: lengths along each axis are
+ * balanced so opposite sides agree, splitting the difference between them.
+ *
+ * Returns `null` when the room is not a right-angled room (a genuinely angled
+ * wall, a bay) — it is then left exactly as measured. Otherwise returns
+ * `{ corners, scale }`, where `scale[i]` is how much wall i (corner i → i+1)
+ * was stretched, so things placed along it can follow.
+ */
+export function squareCorners(corners, { toleranceDeg = 12 } = {}) {
+  const pts = (corners || []).map((p) => [Number(p[0]), Number(p[1])]);
+  const n = pts.length;
+  if (n < 4) return null;
+
+  const edges = pts.map((p, i) => {
+    const q = pts[(i + 1) % n];
+    const dx = q[0] - p[0];
+    const dy = q[1] - p[1];
+    return { length: Math.hypot(dx, dy), angle: Math.atan2(dy, dx) };
+  });
+  if (edges.some((e) => e.length < 0.05)) return null;
+
+  // The grid's orientation: a length-weighted mean of the wall directions,
+  // folded so that walls at right angles to each other agree.
+  let s = 0;
+  let c = 0;
+  for (const e of edges) {
+    s += e.length * Math.sin(4 * e.angle);
+    c += e.length * Math.cos(4 * e.angle);
+  }
+  const theta = Math.atan2(s, c) / 4;
+  const quarter = Math.PI / 2;
+  const tolerance = (toleranceDeg * Math.PI) / 180;
+
+  const snapped = [];
+  for (const e of edges) {
+    const k = Math.round((e.angle - theta) / quarter);
+    if (Math.abs(e.angle - theta - k * quarter) > tolerance) return null;
+    snapped.push({ length: e.length, k: ((k % 4) + 4) % 4 });
+  }
+
+  // Close the outline: along each axis the walls going one way must add up
+  // to the walls coming back. Meet in the middle.
+  const scale = snapped.map(() => 1);
+  for (const axis of [0, 1]) {
+    let forward = 0;
+    let back = 0;
+    snapped.forEach((e) => {
+      if (e.k % 2 !== axis) return;
+      if (e.k < 2) forward += e.length;
+      else back += e.length;
+    });
+    if (!forward || !back) return null;
+    const target = (forward + back) / 2;
+    snapped.forEach((e, i) => {
+      if (e.k % 2 !== axis) return;
+      scale[i] = e.k < 2 ? target / forward : target / back;
+    });
+  }
+
+  const out = [pts[0]];
+  for (let i = 0; i < n - 1; i++) {
+    const angle = theta + snapped[i].k * quarter;
+    const length = snapped[i].length * scale[i];
+    const p = out[i];
+    out.push([p[0] + length * Math.cos(angle), p[1] + length * Math.sin(angle)]);
+  }
+
+  // Keep the room where it was measured: same centre.
+  const centre = (list) => list.reduce((acc, p) => [acc[0] + p[0] / list.length, acc[1] + p[1] / list.length], [0, 0]);
+  const before = centre(pts);
+  const after = centre(out);
+  return {
+    corners: out.map((p) => pt([p[0] + before[0] - after[0], p[1] + before[1] - after[1]])),
+    scale,
+  };
+}
+
 /** A, B, … Z, then AA, AB — so a 30-corner room still labels every wall. */
 function wallLetter(index) {
   let label = "";

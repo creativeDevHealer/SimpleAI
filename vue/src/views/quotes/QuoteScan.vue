@@ -160,7 +160,7 @@ import { useSnackbar } from '@/composables/useSnackbar'
 import { useOnline } from '@/composables/useOnline'
 import { useSpeechToText } from '@/composables/useSpeechToText'
 import { QuoteApi } from '@/services/QuoteService'
-import { cancelRoomScan, checkRoomScanSupport, roomScanMeta, roomScanToElements, scanRoom } from '@/utils/arScanner'
+import { cancelRoomScan, checkRoomScanSupport, roomScanMeta, roomScanToElements, scanRoom, squareRoomScan } from '@/utils/arScanner'
 import { extractVideoFrames, pickFile, takePhoto } from '@/utils/mediaCapture'
 import QuoteBottomNav from '@/components/quotes/QuoteBottomNav.vue'
 
@@ -320,7 +320,9 @@ async function scanRoomWithAR() {
     }
     arBusy.value = true
     try {
-        const result = await scanRoom({ wallHeightM: store.typesByCode?.wall?.default_height })
+        // Hand-tapped corners are never exact: square the room up when it is
+        // a right-angled room, so the drawing is not crooked.
+        const result = squareRoomScan(await scanRoom({ wallHeightM: store.typesByCode?.wall?.default_height }))
 
         const drawing = store.drawing || { version: 1, unitSystem: store.unitSystem, elements: [], notes: [], meta: {} }
         const added = roomScanToElements(result, {
@@ -332,6 +334,8 @@ async function scanRoomWithAR() {
                 wall: t('quotes.drawing.wallDefault'),
                 floor: t('quotes.drawing.floorDefault'),
                 ceiling: t('quotes.drawing.ceilingDefault'),
+                outlet: t('quotes.scan.arOutlet'),
+                switch: t('quotes.scan.arSwitch'),
             },
         })
         if (!added.length) throw new Error(t('quotes.scan.arNoRoom'))
@@ -344,7 +348,8 @@ async function scanRoomWithAR() {
         await store.saveDrawingNow()
 
         const openings = (result.openings || []).length
-        showSnackbar(t('quotes.scan.arScanned', { corners: result.corners.length, openings }), 'success')
+        const points = (result.points || []).length
+        showSnackbar(t('quotes.scan.arScanned', { corners: result.corners.length, openings, points }), 'success')
         return true
     } catch (e) {
         // Closing the scan is a choice, not a failure.
