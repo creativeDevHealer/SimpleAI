@@ -549,6 +549,8 @@ class QuoteService
                         'openings'              => (int) ($scan['openings'] ?? 0),
                         'points'                => (int) ($scan['points'] ?? 0),
                         'squared'               => !empty($scan['squared']),
+                        'closed'                => !array_key_exists('closed', $scan) || !empty($scan['closed']),
+                        'height_source'         => ($scan['height_source'] ?? '') === 'entered' ? 'entered' : 'default',
                         'wall_height_m'         => $num('wall_height_m'),
                         'device_supports_depth' => !empty($scan['device_supports_depth']),
                         'scanned_at'            => $txt($scan['scanned_at'] ?? '', 40),

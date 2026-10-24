@@ -49,6 +49,8 @@ export interface RoomScanResult {
     openings: RoomOpening[];
     /** Outlets and switches marked on the walls; empty when none were marked. */
     points: RoomPoint[];
+    closed: boolean;
+    heightSource: 'default' | 'entered';
     /** 0..1, derived from tracking quality and geometry sanity checks. */
     confidence: number;
     method: RoomScanMethod;

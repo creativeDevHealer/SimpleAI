@@ -86,3 +86,35 @@ test("outlets and switches become electrical points inside their wall", () => {
   const noElectrical = roomScanToElements(scan, { types: types.filter((t) => t.code !== "electrical") });
   assert.equal(noElectrical.filter((e) => e.type === "electrical").length, 0);
 });
+
+test("walls finished as an open outline: only the measured walls, the floor still closed", () => {
+  const types = ["room", "wall", "floor", "ceiling", "door", "window"].map((code) => ({ code, is_active: true }));
+  // Three walls in a U (the client's example): four corners, no fourth wall.
+  const scan = {
+    corners: [{ x: 0, z: 0 }, { x: 0, z: 3 }, { x: 4, z: 3 }, { x: 4, z: 0 }],
+    wallHeightM: 2.8,
+    closed: false,
+    heightSource: "default",
+    openings: [{ wallIndex: 1, offsetM: 1, widthM: 1.2, heightM: 1.2, type: "window" }],
+    points: [],
+  };
+  const elements = roomScanToElements(scan, { types });
+  const walls = elements.filter((e) => e.type === "wall");
+  assert.equal(walls.length, 3, "no wall from the last corner back to the first");
+  assert.deepEqual(walls.map((w) => w.points), [[[0, 0], [0, 3]], [[0, 3], [4, 3]], [[4, 3], [4, 0]]]);
+  const floor = elements.find((e) => e.type === "floor");
+  assert.equal(floor.points.length, 4, "the floor covers the whole outline");
+  assert.ok(walls.every((w) => w.height === 2.8));
+  assert.equal(elements.filter((e) => e.type === "window").length, 1);
+
+  const closed = roomScanToElements({ ...scan, closed: true }, { types });
+  assert.equal(closed.filter((e) => e.type === "wall").length, 4);
+});
+
+test("the scan record says whether the outline was closed and that the height is a default", async () => {
+  const { roomScanMeta } = await import("../src/utils/arScanner.js");
+  const meta = roomScanMeta({ corners: [{}, {}, {}, {}], openings: [], points: [], closed: false, heightSource: "default", wallHeightM: 2.8 });
+  assert.equal(meta.closed, false);
+  assert.equal(meta.height_source, "default");
+  assert.equal(roomScanMeta({ corners: [], heightSource: "entered" }).height_source, "entered");
+});

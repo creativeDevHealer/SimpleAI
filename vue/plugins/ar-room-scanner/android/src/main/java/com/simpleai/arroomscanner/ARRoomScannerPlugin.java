@@ -257,6 +257,10 @@ public class ARRoomScannerPlugin extends Plugin implements RoomScanBridge.Progre
         response.put("wallHeightM", (double) data.getFloatExtra(ARRoomScanActivity.EXTRA_OUT_WALL_HEIGHT, ARRoomScanActivity.DEFAULT_WALL_HEIGHT_M));
         response.put("openings", openings);
         response.put("points", points);
+        // An open outline (e.g. three walls in a U) is a finished measurement too.
+        response.put("closed", data.getBooleanExtra(ARRoomScanActivity.EXTRA_OUT_CLOSED, true));
+        String heightSource = data.getStringExtra(ARRoomScanActivity.EXTRA_OUT_HEIGHT_SOURCE);
+        response.put("heightSource", heightSource != null ? heightSource : "default");
         response.put("confidence", (double) data.getFloatExtra(ARRoomScanActivity.EXTRA_OUT_CONFIDENCE, 0f));
         response.put("method", method);
         response.put("deviceSupportsDepth", data.getBooleanExtra(ARRoomScanActivity.EXTRA_OUT_DEPTH, false));

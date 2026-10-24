@@ -53,6 +53,13 @@ export interface RoomScanResult {
   openings: RoomOpening[];
   /** Outlets and switches marked on the walls; empty when none were marked. */
   points: RoomPoint[];
+  /**
+   * False when the user finished the walls with an open outline (e.g. three
+   * walls in a U): the last corner is not joined to the first.
+   */
+  closed: boolean;
+  /** 'default' (the 2.80 m default, kept) or 'entered' (typed by the user). Never measured. */
+  heightSource: 'default' | 'entered';
   /** 0..1, derived from tracking quality and geometry sanity checks. */
   confidence: number;
   method: RoomScanMethod;

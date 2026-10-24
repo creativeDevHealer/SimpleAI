@@ -147,6 +147,7 @@ export function roomScanToElements(result, { types = [], elements = [], defaultM
     defaultMaterial,
     labels,
     height: result?.wallHeightM,
+    open: result?.closed === false,
   });
   if (!room.length) return [];
 
@@ -223,6 +224,8 @@ export function roomScanMeta(result) {
     openings: (result.openings || []).length,
     points: (result.points || []).length,
     squared: !!result.squared,
+    closed: result.closed !== false,
+    height_source: result.heightSource === "entered" ? "entered" : "default",
     wall_height_m: Number(result.wallHeightM) || null,
     device_supports_depth: !!result.deviceSupportsDepth,
     scanned_at: new Date().toISOString(),

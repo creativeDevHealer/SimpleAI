@@ -97,8 +97,13 @@ export function makeRoom(a, b, { types = [], elements = [], defaultMaterial = nu
  * the same ids, labels, thickness and material rules.
  *
  * Coordinates are metres, like every other drawing in the app.
+ *
+ * `open: true` is an outline the user finished without closing (three walls
+ * in a U): only the measured walls are created - the last corner is not
+ * joined to the first - while the floor and ceiling still cover the whole
+ * outline, as if it were closed.
  */
-export function makeRoomFromPolygon(corners, { types = [], elements = [], defaultMaterial = null, labels = {}, height = null } = {}) {
+export function makeRoomFromPolygon(corners, { types = [], elements = [], defaultMaterial = null, labels = {}, height = null, open = false } = {}) {
   const points = (corners || [])
     .filter((p) => Array.isArray(p) && Number.isFinite(Number(p[0])) && Number.isFinite(Number(p[1])))
     .map((p) => [Number(p[0]), Number(p[1])]);
@@ -115,6 +120,7 @@ export function makeRoomFromPolygon(corners, { types = [], elements = [], defaul
   const out = [{ id: roomId, type: "room", label: `${labels.room || "Room"} ${number}`, points, height: wallHeight }];
 
   points.forEach((corner, i) => {
+    if (open && i === points.length - 1) return;
     out.push(
       withMaterial(
         {

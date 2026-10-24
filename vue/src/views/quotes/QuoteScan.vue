@@ -194,6 +194,8 @@ const analysing = ref(false)
 const description = ref('')
 const arSupport = ref(null)
 const arBusy = ref(false)
+// The client's default room height for AR scans: shown as a default, never as measured.
+const AR_DEFAULT_ROOM_HEIGHT_M = 2.8
 
 const modes = [
     { key: 'full', icon: 'mdi-floor-plan' },
@@ -322,7 +324,7 @@ async function scanRoomWithAR() {
     try {
         // Hand-tapped corners are never exact: square the room up when it is
         // a right-angled room, so the drawing is not crooked.
-        const result = squareRoomScan(await scanRoom({ wallHeightM: store.typesByCode?.wall?.default_height }))
+        const result = squareRoomScan(await scanRoom({ wallHeightM: AR_DEFAULT_ROOM_HEIGHT_M }))
 
         const drawing = store.drawing || { version: 1, unitSystem: store.unitSystem, elements: [], notes: [], meta: {} }
         const added = roomScanToElements(result, {
