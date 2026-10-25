@@ -57,6 +57,10 @@
                 </template>
             </div>
             <div v-if="measurement" class="ep-measure">{{ measurement }}</div>
+            <!-- Where an AR-measured element's numbers came from -->
+            <p v-for="note in provenanceNotes" :key="note" class="ep-provenance">
+                <v-icon size="14" color="#b45309">mdi-information-outline</v-icon>{{ note }}
+            </p>
         </section>
 
         <!-- Room assignment -->
@@ -152,6 +156,19 @@ const typeName = computed(() => {
     return props.locale === 'he' && props.type.name_he ? props.type.name_he : props.type.name_en
 })
 const materialName = (m) => (props.locale === 'he' && m.name_he ? m.name_he : m.name_en)
+
+// AR scans mark what was not measured directly (client's spec, sections 10-12).
+const provenanceNotes = computed(() => {
+    const meta = props.element?.meta || {}
+    const notes = []
+    if (meta.height_source === 'default') notes.push(t('quotes.drawing.panel.heightDefault'))
+    if (meta.geometry === 'completed') notes.push(t('quotes.drawing.panel.wallCompleted'))
+    if (meta.outline === 'open') notes.push(t('quotes.drawing.panel.outlineOpen'))
+    if (Array.isArray(meta.computed_points) && meta.computed_points.length) {
+        notes.push(t('quotes.drawing.panel.computedCorners', { n: meta.computed_points.length }))
+    }
+    return notes
+})
 
 const rooms = computed(() => props.elements.filter((e) => e.type === 'room'))
 const roomOptions = computed(() => [

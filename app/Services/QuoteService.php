@@ -502,6 +502,30 @@ class QuoteService
                 if (!empty($el['meta']['material_hint'])) {
                     $meta['material_hint'] = $txt($el['meta']['material_hint'], 190);
                 }
+                // Where AR geometry came from (client's spec, sections 10-14):
+                // a closing wall completed rather than measured, an open
+                // outline (no floor area), corners calculated from two walls,
+                // and a wall height that is the default, not measured.
+                if (in_array($el['meta']['geometry'] ?? null, ['measured', 'completed'], true)) {
+                    $meta['geometry'] = $el['meta']['geometry'];
+                }
+                if (in_array($el['meta']['outline'] ?? null, ['open', 'closed'], true)) {
+                    $meta['outline'] = $el['meta']['outline'];
+                }
+                if (in_array($el['meta']['height_source'] ?? null, ['default', 'entered', 'measured'], true)) {
+                    $meta['height_source'] = $el['meta']['height_source'];
+                }
+                if (isset($el['meta']['computed_points']) && is_array($el['meta']['computed_points'])) {
+                    $computed = [];
+                    foreach (array_slice($el['meta']['computed_points'], 0, 40) as $p) {
+                        if (is_array($p) && isset($p[0], $p[1]) && is_numeric($p[0]) && is_numeric($p[1])) {
+                            $computed[] = [round((float) $p[0], 4), round((float) $p[1], 4)];
+                        }
+                    }
+                    if ($computed) {
+                        $meta['computed_points'] = $computed;
+                    }
+                }
                 if ($meta) {
                     $clean['meta'] = $meta;
                 }
@@ -549,6 +573,8 @@ class QuoteService
                         'openings'              => (int) ($scan['openings'] ?? 0),
                         'points'                => (int) ($scan['points'] ?? 0),
                         'squared'               => !empty($scan['squared']),
+                        'square_requested'      => !empty($scan['square_requested']),
+                        'computed_corners'      => (int) ($scan['computed_corners'] ?? 0),
                         'closed'                => !array_key_exists('closed', $scan) || !empty($scan['closed']),
                         'height_source'         => ($scan['height_source'] ?? '') === 'entered' ? 'entered' : 'default',
                         'wall_height_m'         => $num('wall_height_m'),

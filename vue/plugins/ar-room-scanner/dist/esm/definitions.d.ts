@@ -10,6 +10,7 @@ import type { PluginListenerHandle } from '@capacitor/core';
 export interface RoomCorner {
     x: number;
     z: number;
+    computed?: boolean;
 }
 /**
  * A door or window marked on one of the room's walls.
@@ -51,6 +52,7 @@ export interface RoomScanResult {
     points: RoomPoint[];
     closed: boolean;
     heightSource: 'default' | 'entered';
+    squareRequested: boolean;
     /** 0..1, derived from tracking quality and geometry sanity checks. */
     confidence: number;
     method: RoomScanMethod;

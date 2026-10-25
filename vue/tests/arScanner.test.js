@@ -50,12 +50,16 @@ test("doors and outlets follow their wall when it is stretched", () => {
     openings: [{ wallIndex: 0, offsetM: 1, widthM: 0.9, heightM: 2.1, type: "door" }],
     points: [{ wallIndex: 1, offsetM: 1.5, heightM: 0.3, type: "outlet" }],
   };
-  const squared = squareRoomScan(scan);
+  // Squaring only happens when the user asked for it (spec section 6).
+  assert.equal(squareRoomScan(scan).squared, false);
+  assert.deepEqual(squareRoomScan(scan).corners, scan.corners);
+  const squared = squareRoomScan({ ...scan, squareRequested: true });
   assert.equal(squared.squared, true);
   const wall0Before = Math.hypot(SKEWED[1][0] - SKEWED[0][0], SKEWED[1][1] - SKEWED[0][1]);
   const wall0After = Math.hypot(squared.corners[1].x - squared.corners[0].x, squared.corners[1].z - squared.corners[0].z);
   assert.ok(Math.abs(squared.openings[0].offsetM - (1 * wall0After) / wall0Before) < 1e-6);
-  assert.equal(squareRoomScan({ corners: [{ x: 0, z: 0 }, { x: 4, z: 0 }, { x: 2, z: 3 }] }).squared, false);
+  assert.equal(squareRoomScan({ corners: [{ x: 0, z: 0 }, { x: 4, z: 0 }, { x: 2, z: 3 }], squareRequested: true }).squared, false);
+  assert.equal(squareRoomScan({ ...scan, squareRequested: true, closed: false }).squared, false, "an open outline is never squared");
 });
 
 test("outlets and switches become electrical points inside their wall", () => {
@@ -87,7 +91,7 @@ test("outlets and switches become electrical points inside their wall", () => {
   assert.equal(noElectrical.filter((e) => e.type === "electrical").length, 0);
 });
 
-test("walls finished as an open outline: only the measured walls, the floor still closed", () => {
+test("walls finished as an open outline: only the measured walls, and no invented floor area", () => {
   const types = ["room", "wall", "floor", "ceiling", "door", "window"].map((code) => ({ code, is_active: true }));
   // Three walls in a U (the client's example): four corners, no fourth wall.
   const scan = {
@@ -102,13 +106,37 @@ test("walls finished as an open outline: only the measured walls, the floor stil
   const walls = elements.filter((e) => e.type === "wall");
   assert.equal(walls.length, 3, "no wall from the last corner back to the first");
   assert.deepEqual(walls.map((w) => w.points), [[[0, 0], [0, 3]], [[0, 3], [4, 3]], [[4, 3], [4, 0]]]);
-  const floor = elements.find((e) => e.type === "floor");
-  assert.equal(floor.points.length, 4, "the floor covers the whole outline");
+  // Spec section 12: no floor area from an imaginary closing line - it is missing, and the room says why.
+  assert.equal(elements.filter((e) => e.type === "floor" || e.type === "ceiling").length, 0);
+  assert.equal(elements.find((e) => e.type === "room").meta.outline, "open");
   assert.ok(walls.every((w) => w.height === 2.8));
+  assert.ok(walls.every((w) => w.meta.height_source === "default"), "the wall area is based on a height that was not measured");
   assert.equal(elements.filter((e) => e.type === "window").length, 1);
 
   const closed = roomScanToElements({ ...scan, closed: true }, { types });
-  assert.equal(closed.filter((e) => e.type === "wall").length, 4);
+  const closedWalls = closed.filter((e) => e.type === "wall");
+  assert.equal(closedWalls.length, 4);
+  assert.equal(closedWalls[3].meta.geometry, "completed", "the closing wall is completed, not measured");
+  assert.ok(closedWalls.slice(0, 3).every((w) => w.meta.geometry === undefined));
+  assert.equal(closed.filter((e) => e.type === "floor").length, 1);
+});
+
+test("a single wall can be finished on its own", () => {
+  const types = ["room", "wall", "floor", "ceiling"].map((code) => ({ code, is_active: true }));
+  const elements = roomScanToElements({ corners: [{ x: 0, z: 0 }, { x: 3.2, z: 0 }], wallHeightM: 2.8, closed: false, openings: [], points: [] }, { types });
+  assert.equal(elements.filter((e) => e.type === "wall").length, 1);
+  assert.equal(elements.filter((e) => e.type === "floor").length, 0);
+});
+
+test("corners calculated from two walls stay marked as calculated", () => {
+  const types = ["room", "wall", "floor", "ceiling"].map((code) => ({ code, is_active: true }));
+  const scan = {
+    corners: [{ x: 0, z: 0 }, { x: 4, z: 0 }, { x: 4, z: 3, computed: true }, { x: 0, z: 3 }],
+    wallHeightM: 2.8, closed: true, openings: [], points: [],
+  };
+  const room = roomScanToElements(scan, { types }).find((e) => e.type === "room");
+  assert.deepEqual(room.meta.computed_points, [[4, 3]]);
+  assert.equal(squareRoomScan({ ...scan, squareRequested: true }).corners[2].computed, true, "squaring keeps the mark");
 });
 
 test("the scan record says whether the outline was closed and that the height is a default", async () => {

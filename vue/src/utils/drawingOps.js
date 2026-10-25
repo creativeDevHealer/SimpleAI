@@ -99,15 +99,29 @@ export function makeRoom(a, b, { types = [], elements = [], defaultMaterial = nu
  * Coordinates are metres, like every other drawing in the app.
  *
  * `open: true` is an outline the user finished without closing (three walls
- * in a U): only the measured walls are created - the last corner is not
- * joined to the first - while the floor and ceiling still cover the whole
- * outline, as if it were closed.
+ * in a U, or even a single wall): only the measured walls are created - the
+ * last corner is not joined to the first - and NO floor or ceiling is made:
+ * an open outline has no area, and an area from an imaginary closing line
+ * would be invented (client's spec, section 12). The room says so
+ * (`meta.outline: "open"`), so the missing area is explained, not zero.
+ *
+ * The scan's provenance is kept on the elements:
+ * - `closingCompleted`: the closing wall was completed geometrically, not
+ *   measured -> its `meta.geometry` is "completed";
+ * - `computedPoints`: corners calculated from two walls (hidden corner) ->
+ *   the room's `meta.computed_points`;
+ * - `heightSource`: "default" when the 2.80 m default was kept -> each
+ *   wall's `meta.height_source`, so a wall area is marked as based on a
+ *   height that was not measured.
  */
-export function makeRoomFromPolygon(corners, { types = [], elements = [], defaultMaterial = null, labels = {}, height = null, open = false } = {}) {
+export function makeRoomFromPolygon(
+  corners,
+  { types = [], elements = [], defaultMaterial = null, labels = {}, height = null, open = false, closingCompleted = false, computedPoints = [], heightSource = null } = {},
+) {
   const points = (corners || [])
     .filter((p) => Array.isArray(p) && Number.isFinite(Number(p[0])) && Number.isFinite(Number(p[1])))
     .map((p) => [Number(p[0]), Number(p[1])]);
-  if (points.length < 3) return [];
+  if (points.length < (open ? 2 : 3)) return [];
 
   const byCode = Object.fromEntries(types.map((t) => [t.code, t]));
   const wallHeight = Number(height) > 0
@@ -117,7 +131,24 @@ export function makeRoomFromPolygon(corners, { types = [], elements = [], defaul
   const roomId = newElementId("room");
   const number = elements.filter((e) => e.type === "room").length + 1;
 
-  const out = [{ id: roomId, type: "room", label: `${labels.room || "Room"} ${number}`, points, height: wallHeight }];
+  const roomMeta = {};
+  if (open) roomMeta.outline = "open";
+  if (computedPoints.length) roomMeta.computed_points = computedPoints.map(pt);
+  const out = [{
+    id: roomId,
+    type: "room",
+    label: `${labels.room || "Room"} ${number}`,
+    points,
+    height: wallHeight,
+    ...(Object.keys(roomMeta).length ? { meta: roomMeta } : {}),
+  }];
+
+  const wallMeta = (i) => {
+    const meta = {};
+    if (closingCompleted && i === points.length - 1) meta.geometry = "completed";
+    if (heightSource === "default" || heightSource === "entered") meta.height_source = heightSource;
+    return Object.keys(meta).length ? { meta } : {};
+  };
 
   points.forEach((corner, i) => {
     if (open && i === points.length - 1) return;
@@ -131,11 +162,14 @@ export function makeRoomFromPolygon(corners, { types = [], elements = [], defaul
           points: [corner, points[(i + 1) % points.length]],
           height: wallHeight,
           thickness: 0.12,
+          ...wallMeta(i),
         },
         defaultMaterial,
       ),
     );
   });
+
+  if (open) return out;
 
   for (const surface of ["floor", "ceiling"]) {
     const type = byCode[surface];

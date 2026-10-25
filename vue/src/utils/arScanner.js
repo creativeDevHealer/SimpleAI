@@ -116,6 +116,9 @@ export async function cancelRoomScan() {
  * anything changed, and is kept with the drawing.
  */
 export function squareRoomScan(result) {
+  // Never assume right angles (client's spec, section 6): square up only a
+  // closed outline, and only when the user explicitly asked for it.
+  if (!result?.squareRequested || result?.closed === false) return { ...result, squared: false };
   const corners = (result?.corners || []).map((c) => [Number(c.x), Number(c.z)]);
   const square = squareCorners(corners);
   if (!square) return { ...result, squared: false };
@@ -123,7 +126,7 @@ export function squareRoomScan(result) {
     (list || []).map((item) => ({ ...item, offsetM: (Number(item.offsetM) || 0) * (square.scale[item.wallIndex] ?? 1) }));
   return {
     ...result,
-    corners: square.corners.map(([x, z]) => ({ x, z })),
+    corners: square.corners.map(([x, z], i) => ({ ...result.corners[i], x, z })),
     openings: along(result.openings),
     points: along(result.points),
     squared: true,
@@ -148,6 +151,9 @@ export function roomScanToElements(result, { types = [], elements = [], defaultM
     labels,
     height: result?.wallHeightM,
     open: result?.closed === false,
+    closingCompleted: result?.closed !== false && (result?.corners || []).length >= 3,
+    computedPoints: (result?.corners || []).filter((c) => c.computed).map((c) => [Number(c.x), Number(c.z)]),
+    heightSource: result?.heightSource || null,
   });
   if (!room.length) return [];
 
@@ -225,6 +231,8 @@ export function roomScanMeta(result) {
     points: (result.points || []).length,
     squared: !!result.squared,
     closed: result.closed !== false,
+    computed_corners: (result.corners || []).filter((c) => c.computed).length,
+    square_requested: !!result.squareRequested,
     height_source: result.heightSource === "entered" ? "entered" : "default",
     wall_height_m: Number(result.wallHeightM) || null,
     device_supports_depth: !!result.deviceSupportsDepth,

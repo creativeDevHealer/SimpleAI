@@ -2251,9 +2251,16 @@
         "note": "Note",
         "notePlaceholder": "Write a note…",
         "wallSummary": "Gross {gross} · openings {openings} · net {net}",
-        "areaSummary": "Area {area} · perimeter {perimeter}"
+        "areaSummary": "Area {area} · perimeter {perimeter}",
+        "heightDefault": "Height is the 2.80 m default - not measured. The wall area is based on it.",
+        "wallCompleted": "This wall was completed by closing the outline - it was not measured.",
+        "outlineOpen": "Open outline: there is no floor area. Close the outline in the drawing to get one.",
+        "computedCorners": "{n} corner(s) calculated from the walls (hidden behind furniture), not seen directly."
       },
-      "backToPhotos": "Back to photos"
+      "backToPhotos": "Back to photos",
+      "completedWall": "completed",
+      "areaMissingOpen": "floor area missing - open outline",
+      "computedCorner": "Calculated corner (from the walls)"
     },
     "issues": {
       "titleErrors": "Complete the drawing first",

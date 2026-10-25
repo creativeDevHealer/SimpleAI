@@ -32,6 +32,13 @@
                         stroke-linecap="square" :stroke-dasharray="dashOf(el)" />
                 </g>
 
+                <!-- Corners calculated from two walls (AR hidden corner): marked as calculated -->
+                <g v-for="mark in computedCorners" :key="mark.key" class="dc-computed" pointer-events="none">
+                    <circle :cx="mark.p[0]" :cy="mark.p[1]" :r="px(9)" fill="none" stroke="#ea8c14" :stroke-width="px(2.4)" />
+                    <circle :cx="mark.p[0]" :cy="mark.p[1]" :r="px(2.6)" fill="#ea8c14" />
+                    <title>{{ labels.computedCorner || 'Calculated corner' }}</title>
+                </g>
+
                 <!-- Doors, windows, openings -->
                 <g v-for="o in openingEls" :key="o.el.id" class="dc-el" :data-id="o.el.id">
                     <line :x1="o.seg.start[0]" :y1="o.seg.start[1]" :x2="o.seg.end[0]" :y2="o.seg.end[1]"
@@ -180,6 +187,9 @@ const polygonEls = computed(() => {
         .sort((a, b) => (order[a.type] ?? 2) - (order[b.type] ?? 2))
 })
 const wallEls = computed(() => elements.value.filter((e) => geometryOf(e) === 'line' && elPoints(e).length >= 2))
+const computedCorners = computed(() => elements.value
+    .filter((e) => e.type === 'room' && Array.isArray(e.meta?.computed_points))
+    .flatMap((e) => e.meta.computed_points.map((p, i) => ({ key: `${e.id}:c${i}`, p }))))
 const pointEls = computed(() => elements.value.filter((e) => geometryOf(e) === 'point' && elPoints(e).length >= 1))
 const openingEls = computed(() => {
     const out = []
@@ -234,6 +244,8 @@ const strokeOf = (el, fallback = null) => {
 }
 const dashOf = (el) => {
     if (issueSet.value.has(el.id) || lowConfidence(el)) return `${px(7)} ${px(4)}`
+    // A closing wall completed from the outline, not measured (AR scan).
+    if (el.meta?.geometry === 'completed') return `${px(10)} ${px(6)}`
     if (el.type === 'room') return `${px(8)} ${px(5)}`
     if (el.type === 'ceiling') return `${px(3)} ${px(4)}`
     return null
@@ -272,7 +284,8 @@ const labels = computed(() => {
         const b = pts[pts.length - 1]
         const [nx, ny] = outwardNormal(el, elements.value)
         const sp = toScreen([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2])
-        const text = formatLength(polylineLength(pts), system.value)
+        const length = formatLength(polylineLength(pts), system.value)
+        const text = el.meta?.geometry === 'completed' ? `${length} (${props.labels.completed || 'completed'})` : length
         out.push({ key: `${el.id}:len`, id: el.id, x: sp[0] + nx * 17, y: sp[1] + ny * 17, text, w: textWidth(text), cls: labelClass(el) })
     }
     for (const el of polygonEls.value) {
@@ -281,7 +294,9 @@ const labels = computed(() => {
         const m = measure(el, elements.value, props.typeGeometry)
         const c = toScreen(polygonCentroid(elPoints(el)))
         const area = formatArea(m.gross_area, system.value)
-        const text = el.type === 'room' ? `${el.label || props.labels.room || 'Room'} · ${area}` : `${el.label || ''} ${area}`.trim()
+        // An open outline has no floor area: say it is missing, never invent one.
+        const roomArea = el.meta?.outline === 'open' ? (props.labels.areaMissing || 'floor area missing - open outline') : area
+        const text = el.type === 'room' ? `${el.label || props.labels.room || 'Room'} · ${roomArea}` : `${el.label || ''} ${area}`.trim()
         const offsetY = el.type === 'room' ? -14 : 12
         out.push({ key: `${el.id}:area`, id: el.id, x: c[0], y: c[1] + offsetY, text, w: textWidth(text), cls: { ...labelClass(el), 'dc-label--room': el.type === 'room' } })
     }

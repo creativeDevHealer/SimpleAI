@@ -20,6 +20,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -114,6 +115,10 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
     static final String EXTRA_OUT_CLOSED = "out_closed";
     /** "default" or "entered": the wall height is never claimed as measured. */
     static final String EXTRA_OUT_HEIGHT_SOURCE = "out_heightSource";
+    /** Per corner: true when it was calculated from two walls (hidden corner), not seen. */
+    static final String EXTRA_OUT_CORNER_COMPUTED = "out_cornerComputed";
+    /** True only when the user explicitly asked for the corners to be squared to 90 degrees. */
+    static final String EXTRA_OUT_SQUARE = "out_squareRequested";
     static final String EXTRA_OUT_ERROR_CODE = "out_errorCode";
     static final String EXTRA_OUT_ERROR_MESSAGE = "out_errorMessage";
 
@@ -152,9 +157,17 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
     /** A lower horizontal plane this far below the current one replaces it (a counter is not the floor). */
     private static final float FLOOR_SWITCH_DROP_M = 0.3f;
     private static final long TRACKING_TIMEOUT_MS = 40_000L;
+    /** A wall surface must stay under the "+" this long before it can be confirmed. */
+    private static final long WALL_STABLE_MS = 600L;
+    /** A calculated corner further than this from the walls that define it is not plausible. */
+    private static final float MAX_HIDDEN_CORNER_REACH_M = 10f;
+    /** A "wall" surface ending this low is probably furniture (a cabinet or a counter). */
+    private static final float LOW_SURFACE_TOP_M = 1.3f;
 
     private static final int PHASE_CORNERS = 0;
     private static final int PHASE_OPENINGS = 1;
+    /** First step: the user confirms which surface is the floor. */
+    private static final int PHASE_FLOOR = 2;
 
     private static final int OPENING_NONE = 0;
     private static final int OPENING_DOOR = 1;
@@ -171,6 +184,7 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
     private Button cancelButton;
     private Button undoButton;
     private Button primaryButton;
+    private Button closeButton;
     private Button doorButton;
     private Button windowButton;
     private Button addPointButton;
@@ -192,11 +206,34 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
     private boolean glReady;
     private volatile boolean depthSupported;
     private volatile boolean everTracked;
-    /** False when the walls were finished as an open outline: the last corner is not joined to the first. */
-    private volatile boolean closedOutline = true;
-    /** "Hidden corner" mode: two points on each of two walls, the corner is where the walls meet. */
-    private volatile boolean hiddenCornerMode;
-    private final List<float[]> hiddenCornerPoints = new CopyOnWriteArrayList<>();
+    /**
+     * The outline state, kept apart from the measurement state (client's spec
+     * section 11): it is closed only by the explicit "Close outline" action;
+     * "Finish walls" never closes it.
+     */
+    private volatile boolean closedOutline = false;
+    /** The user confirmed which surface is the floor. */
+    private volatile boolean floorConfirmed;
+    /** Camera tracking right now; nothing is placed while it is lost. */
+    private volatile boolean tracking;
+    /** Square the corners to 90 degrees - only when the user explicitly asks. */
+    private volatile boolean squareRequested;
+
+    // Hidden corner (spec sections 4-7): choose wall 1, choose wall 2, check the corner.
+    /** 0: off, 1: choosing the first wall, 2: choosing the second wall, 3: checking the corner. */
+    private volatile int hiddenStep;
+    private volatile WallLine hiddenWall1;
+    private volatile WallLine hiddenWall2;
+    /** The wall surface under the "+", and since when it has been the same one. */
+    private volatile WallLine hoverWall;
+    private Plane hoverPlane;
+    private long hoverSince;
+    /** Points tapped on a wall where no wall surface was detected (white walls). */
+    private final List<float[]> fallbackWallPoints = new CopyOnWriteArrayList<>();
+    /** The corner being proposed, shown in the camera while the user checks it. */
+    private volatile float[] proposedCorner;
+    /** Floor candidate under the "+" while confirming the floor. */
+    private Plane floorCandidate;
     /** The wall under the "+" while marking items (-1: none). */
     private volatile int aimedWall = -1;
     /** Live size of the door/window being marked, shown in the status line. */
@@ -209,7 +246,7 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
 
     // ---- Shared (written on the GL thread, read for the UI) ----------------
 
-    private final AtomicInteger phase = new AtomicInteger(PHASE_CORNERS);
+    private final AtomicInteger phase = new AtomicInteger(PHASE_FLOOR);
     private final AtomicInteger cornerCount = new AtomicInteger(0);
     private final AtomicInteger openingCount = new AtomicInteger(0);
     private final AtomicInteger pendingOpeningType = new AtomicInteger(OPENING_NONE);
@@ -491,12 +528,12 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
         // The main action, big and obvious: put a point where the "+" is.
         LinearLayout addRow = new LinearLayout(this);
         addRow.setOrientation(LinearLayout.HORIZONTAL);
-        addPointButton = addButton(addRow, "+  Add corner here", view -> queueCentreTap());
+        addPointButton = addButton(addRow, "+  Add corner here", view -> onActionPressed());
         addPointButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f);
         addPointButton.setBackgroundColor(Color.rgb(34, 160, 80));
         addPointButton.setTextColor(Color.WHITE);
         ((LinearLayout.LayoutParams) addPointButton.getLayoutParams()).weight = 2.2f;
-        hiddenCornerButton = addButton(addRow, "Hidden corner", view -> toggleHiddenCorner());
+        hiddenCornerButton = addButton(addRow, "Hidden corner", view -> onSecondaryPressed());
         controls.addView(
             addRow,
             new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -506,7 +543,10 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
         mainRow.setOrientation(LinearLayout.HORIZONTAL);
         cancelButton = addButton(mainRow, "Cancel", view -> cancelFromUser());
         undoButton = addButton(mainRow, "Undo", view -> undoRequested.set(true));
-        primaryButton = addButton(mainRow, "Done", view -> onPrimaryPressed());
+        // Two separate actions (spec section 9): closing the outline is not
+        // finishing the measurement, and finishing never closes the outline.
+        closeButton = addButton(mainRow, "Close outline", view -> onClosePressed());
+        primaryButton = addButton(mainRow, "Finish walls", view -> onFinishPressed());
         controls.addView(
             mainRow,
             new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -547,54 +587,207 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
         queueTap(-1f, -1f);
     }
 
-    private void onPrimaryPressed() {
-        if (phase.get() == PHASE_CORNERS) {
-            int placed = cornerCount.get();
-            if (placed < 2) {
-                Toast.makeText(this, "Measure at least one wall (two corners) first.", Toast.LENGTH_SHORT).show();
+    // ---- Buttons (UI thread) -----------------------------------------------
+
+    /** The big green button: confirm the floor, confirm a wall, or place a point at the "+". */
+    private void onActionPressed() {
+        int current = phase.get();
+        if (current == PHASE_FLOOR) {
+            surfaceView.queueEvent(this::confirmFloor);
+        } else if (current == PHASE_CORNERS && (hiddenStep == 1 || hiddenStep == 2)) {
+            surfaceView.queueEvent(this::confirmHiddenWall);
+        } else {
+            queueCentreTap();
+        }
+    }
+
+    /** "Hidden corner", or within it "Use last measured wall" / "Stop hidden corner". */
+    private void onSecondaryPressed() {
+        if (phase.get() != PHASE_CORNERS || closedOutline) {
+            return;
+        }
+        if (hiddenStep == 0) {
+            surfaceView.queueEvent(() -> {
+                fallbackWallPoints.clear();
+                hiddenWall1 = null;
+                hiddenWall2 = null;
+                hiddenStep = 1;
+                runOnUiThread(this::updateControls);
+            });
+        } else if (hiddenStep == 1 && cornerCount.get() >= 2) {
+            surfaceView.queueEvent(this::useLastWallAsFirst);
+        } else {
+            surfaceView.queueEvent(this::stopHiddenCorner);
+        }
+    }
+
+    /** "Close outline": show the closing segment first, block shapes that cannot be a room. */
+    private void onClosePressed() {
+        if (phase.get() != PHASE_CORNERS || hiddenStep != 0 || closedOutline) {
+            return;
+        }
+        if (cornerCount.get() < 3) {
+            Toast.makeText(this, "Closing the outline needs at least three corners.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        withOutline(outline -> {
+            String problem = closingProblem(outline.xs, outline.zs);
+            if (problem != null) {
+                new AlertDialog.Builder(this).setTitle("Can't close the outline").setMessage(problem).setPositiveButton("OK", null).show();
                 return;
             }
-            if (placed == 2) {
-                finishWalls(false);
-                return;
+            new AlertDialog.Builder(this)
+                .setTitle("Close outline")
+                .setMessage(
+                    "The dashed orange segment joins the last corner to the first. It is completed geometrically, "
+                        + "so it is saved as completed - not as measured."
+                )
+                .setView(new OutlinePreviewView(this, outline.xs, outline.zs, outline.computed, true, null, null))
+                .setPositiveButton("Close outline", (dialog, which) -> {
+                    closedOutline = true;
+                    updateControls();
+                })
+                .setNegativeButton("Back", null)
+                .show();
+        });
+    }
+
+    /** "Finish walls": a confirmation with the shape and every wall length; open stays open. */
+    private void onFinishPressed() {
+        int current = phase.get();
+        if (current == PHASE_OPENINGS) {
+            finishRequested.set(true);
+            return;
+        }
+        if (current != PHASE_CORNERS || hiddenStep != 0) {
+            return;
+        }
+        if (cornerCount.get() < 2) {
+            Toast.makeText(this, "Measure at least one wall (two corners) first.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        withOutline(outline -> {
+            boolean closed = closedOutline && outline.xs.length >= 3;
+            LinearLayout content = new LinearLayout(this);
+            content.setOrientation(LinearLayout.VERTICAL);
+            content.setPadding(dp(16), dp(4), dp(16), 0);
+            content.addView(new OutlinePreviewView(this, outline.xs, outline.zs, outline.computed, closed, null, null));
+            TextView lengths = new TextView(this);
+            lengths.setText(wallLengthsText(outline.xs, outline.zs, closed));
+            lengths.setPadding(0, dp(8), 0, dp(4));
+            content.addView(lengths);
+            CheckBox square = new CheckBox(this);
+            square.setText("Square the corners to 90° (only if the room really has right angles)");
+            square.setChecked(false);
+            if (closed && outline.xs.length >= 4) {
+                content.addView(square);
             }
-            // Finishing the walls and closing the outline are two different
-            // things: three walls in a U are a finished measurement too.
             new AlertDialog.Builder(this)
                 .setTitle("Finish wall measurement")
                 .setMessage(
-                    "Join the last corner back to the first to close the room, or leave the outline open "
-                        + "(for example three walls in a U shape). The floor area is calculated either way."
+                    closed
+                        ? "The outline is closed. The closing wall (dashed) is completed, not measured."
+                        : "The drawing is open. You can finish the measurement and add items to the measured walls."
                 )
-                .setPositiveButton("Close outline", (dialog, which) -> finishWalls(true))
-                .setNeutralButton("Leave open", (dialog, which) -> finishWalls(false))
-                .setNegativeButton("Back", null)
+                .setView(content)
+                .setPositiveButton("Confirm", (dialog, which) -> {
+                    squareRequested = closed && square.isChecked();
+                    phase.set(PHASE_OPENINGS);
+                    pendingOpeningType.set(OPENING_NONE);
+                    updateControls();
+                })
+                .setNegativeButton("Back to measuring", null)
                 .show();
+        });
+    }
+
+    private String wallLengthsText(float[] xs, float[] zs, boolean closed) {
+        StringBuilder text = new StringBuilder();
+        int n = xs.length;
+        int walls = closed ? n : n - 1;
+        for (int i = 0; i < walls; i++) {
+            int j = (i + 1) % n;
+            text.append(String.format(Locale.US, "Wall %s: %.2f m", wallLetter(i), Math.hypot(xs[j] - xs[i], zs[j] - zs[i])));
+            if (closed && i == n - 1) {
+                text.append("  (completed, not measured)");
+            }
+            text.append('\n');
+        }
+        if (!closed) {
+            text.append("Floor area: not calculated - the outline is open.");
         } else {
-            finishRequested.set(true);
+            text.append(String.format(Locale.US, "Floor area: %.2f m²", RoomGeometry.area(xs, zs, n)));
         }
+        return text.toString();
     }
 
-    private void finishWalls(boolean close) {
-        closedOutline = close;
-        hiddenCornerMode = false;
-        hiddenCornerPoints.clear();
-        phase.set(PHASE_OPENINGS);
-        pendingOpeningType.set(OPENING_NONE);
-        updateControls();
+    /**
+     * Why the closing segment cannot be accepted, or null: it may not cross
+     * another wall, and the closed shape must have an area.
+     */
+    private static String closingProblem(float[] xs, float[] zs) {
+        int n = xs.length;
+        float ax = xs[n - 1];
+        float az = zs[n - 1];
+        float bx = xs[0];
+        float bz = zs[0];
+        for (int i = 1; i <= n - 3; i++) {
+            if (segmentsCross(ax, az, bx, bz, xs[i], zs[i], xs[i + 1], zs[i + 1])) {
+                return "Joining the last corner to the first would cross wall " + wallLetter(i)
+                    + ". Add the missing corners, or Undo the last one.";
+            }
+        }
+        if (RoomGeometry.area(xs, zs, n) < 0.05) {
+            return "Closed like this, the outline has no area - the corners are in a line. Add corners around the room first.";
+        }
+        return null;
     }
 
-    /** Walls measured so far: one per pair of consecutive corners, plus the closing one when closed. */
-    private int wallCount() {
-        int n = corners.size();
-        if (n < 2) {
-            return 0;
+    private static boolean segmentsCross(float ax, float az, float bx, float bz, float cx, float cz, float dx, float dz) {
+        float d1 = side(cx, cz, dx, dz, ax, az);
+        float d2 = side(cx, cz, dx, dz, bx, bz);
+        float d3 = side(ax, az, bx, bz, cx, cz);
+        float d4 = side(ax, az, bx, bz, dx, dz);
+        return d1 * d2 < 0 && d3 * d4 < 0;
+    }
+
+    private static float side(float ax, float az, float bx, float bz, float px, float pz) {
+        return (bx - ax) * (pz - az) - (bz - az) * (px - ax);
+    }
+
+    /** The calculated corner, in a top view and in the camera, to confirm, re-choose or cancel. */
+    private void showHiddenCornerPreview(OutlineSnapshot outline, float[] corner, float[][] extensions) {
+        if (isFinishing()) {
+            return;
         }
-        return phase.get() == PHASE_OPENINGS && closedOutline && n >= 3 ? n : n - 1;
+        new AlertDialog.Builder(this)
+            .setTitle("Corner calculated from the wall extensions")
+            .setMessage("The purple point is where the two walls meet when they are extended. It is saved as a calculated corner.")
+            .setView(new OutlinePreviewView(this, outline.xs, outline.zs, outline.computed, false, corner, extensions))
+            .setCancelable(false)
+            .setPositiveButton("Confirm corner", (dialog, which) -> surfaceView.queueEvent(() -> addComputedCorner(corner)))
+            .setNeutralButton("Choose walls again", (dialog, which) -> surfaceView.queueEvent(() -> {
+                proposedCorner = null;
+                hiddenWall1 = null;
+                hiddenWall2 = null;
+                fallbackWallPoints.clear();
+                hiddenStep = 1;
+                runOnUiThread(this::updateControls);
+            }))
+            .setNegativeButton("Cancel", (dialog, which) -> surfaceView.queueEvent(this::stopHiddenCorner))
+            .show();
+    }
+
+    private void showMessage(String title, String message) {
+        runOnUiThread(() -> {
+            if (!isFinishing()) {
+                new AlertDialog.Builder(this).setTitle(title).setMessage(message).setPositiveButton("OK", null).show();
+            }
+        });
     }
 
     private void beginOpening(int type) {
-        if (phase.get() == PHASE_CORNERS) {
+        if (phase.get() != PHASE_OPENINGS) {
             // The client's rule: items are measured against the walls, so the
             // walls come first. Nothing already measured is touched.
             new AlertDialog.Builder(this)
@@ -610,19 +803,6 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
             liveSize = null;
         });
         updateControls();
-    }
-
-    /** Start (or leave) measuring a corner hidden behind furniture from its two walls. */
-    private void toggleHiddenCorner() {
-        if (phase.get() != PHASE_CORNERS) {
-            return;
-        }
-        boolean on = !hiddenCornerMode;
-        surfaceView.queueEvent(() -> {
-            hiddenCornerPoints.clear();
-            hiddenCornerMode = on;
-            runOnUiThread(this::updateControls);
-        });
     }
 
     private void cancelFromUser() {
@@ -645,59 +825,97 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
     }
 
     private void updateControls() {
-        int currentPhase = phase.get();
+        int current = phase.get();
         int placed = cornerCount.get();
         int marked = openingCount.get();
-        boolean wallsDone = currentPhase == PHASE_OPENINGS;
+        boolean wallsDone = current == PHASE_OPENINGS;
 
         for (Button button : accessoryButtons) {
             button.setAlpha(wallsDone ? 1f : 0.45f);
         }
+        openingRow.setVisibility(View.VISIBLE);
 
-        if (!wallsDone) {
-            openingRow.setVisibility(View.VISIBLE);
+        if (current == PHASE_FLOOR) {
             addPointButton.setVisibility(View.VISIBLE);
-            hiddenCornerButton.setVisibility(View.VISIBLE);
-            hiddenCornerButton.setText(hiddenCornerMode ? "Cancel hidden" : "Hidden corner");
-            primaryButton.setText(placed >= 2 ? "Finish walls (" + placed + ")" : "Finish walls");
-            primaryButton.setEnabled(placed >= 2);
-            undoButton.setEnabled(placed > 0 || hiddenCornerMode);
-            if (hiddenCornerMode) {
-                int got = hiddenCornerPoints.size();
-                String[] steps = {
-                    "Hidden corner: aim the + at the FIRST wall, close to the hidden corner, and tap.",
-                    "Now a second point on the SAME wall, further from the corner.",
-                    "Now aim at the SECOND wall, close to the hidden corner, and tap.",
-                    "And a second point on that second wall. The corner is where the two walls meet.",
-                };
-                addPointButton.setText("+  Mark wall point " + (got + 1) + " of 4");
-                hintView.setText(steps[Math.min(got, 3)]);
+            addPointButton.setText("✓  Confirm floor");
+            hiddenCornerButton.setVisibility(View.GONE);
+            closeButton.setVisibility(View.VISIBLE);
+            closeButton.setEnabled(false);
+            primaryButton.setText("Finish walls");
+            primaryButton.setEnabled(false);
+            undoButton.setEnabled(false);
+            hintView.setText(
+                "Step 1 - the floor: point at an open part of the floor. When the green outline lies on the floor "
+                    + "(not on a table or a counter), press Confirm floor."
+            );
+            return;
+        }
+
+        if (current == PHASE_CORNERS) {
+            closeButton.setVisibility(View.VISIBLE);
+            closeButton.setText(closedOutline ? "Outline closed" : "Close outline");
+            closeButton.setEnabled(!closedOutline && placed >= 3 && hiddenStep == 0);
+            int walls = placed < 2 ? 0 : (closedOutline ? placed : placed - 1);
+            primaryButton.setText(walls > 0 ? "Finish walls (" + walls + ")" : "Finish walls");
+            primaryButton.setEnabled(placed >= 2 && hiddenStep == 0);
+            undoButton.setEnabled(hiddenStep != 3);
+
+            if (hiddenStep == 1 || hiddenStep == 2) {
+                boolean canReuse = hiddenStep == 1 && placed >= 2;
+                addPointButton.setVisibility(View.VISIBLE);
+                addPointButton.setText(hiddenStep == 1 ? "✓  Confirm wall 1" : "✓  Confirm wall 2");
+                hiddenCornerButton.setVisibility(View.VISIBLE);
+                hiddenCornerButton.setText(canReuse ? "Use last measured wall" : "Stop hidden corner");
+                hintView.setText(
+                    hiddenStep == 1
+                        ? "Hidden corner - wall 1: aim the + at a visible part of the first wall (above the cabinets or "
+                            + "beside the furniture). When it is marked, press Confirm wall 1."
+                            + (canReuse ? " Or use the wall you just measured." : "")
+                        : "Hidden corner - wall 2: aim at a visible part of the second wall, the one that meets the first "
+                            + "at the hidden corner, and press Confirm wall 2."
+                );
+                return;
+            }
+            if (hiddenStep == 3) {
+                addPointButton.setVisibility(View.GONE);
+                hiddenCornerButton.setVisibility(View.GONE);
+                hintView.setText("Check the calculated corner (purple).");
+                return;
+            }
+
+            hiddenCornerButton.setVisibility(closedOutline ? View.GONE : View.VISIBLE);
+            hiddenCornerButton.setText("Hidden corner");
+            if (closedOutline) {
+                addPointButton.setVisibility(View.GONE);
+                hintView.setText("Outline closed - the orange wall is completed, not measured. Finish walls, or Undo to reopen it.");
             } else {
+                addPointButton.setVisibility(View.VISIBLE);
                 addPointButton.setText(placed == 0 ? "+  Add first corner here" : "+  Add corner " + (placed + 1) + " here");
                 hintView.setText(
                     placed == 0
-                        ? "Aim the + at a corner where two walls meet, then tap. If furniture hides the floor, aim at the "
-                            + "same corner line higher up the wall - or use Hidden corner."
-                        : "Corner " + placed + " placed. Go around the room in order, then Finish walls (the outline can stay open)."
+                        ? "Step 2 - the walls: aim the + at a corner where two walls meet and tap. If furniture hides "
+                            + "the corner, aim at the same corner line higher up, or use Hidden corner."
+                        : "Corner " + placed + " placed. Keep going around the room. Finish walls when done - the "
+                            + "outline can stay open - or Close outline first."
                 );
             }
             return;
         }
 
+        closeButton.setVisibility(View.GONE);
         hiddenCornerButton.setVisibility(View.GONE);
-        openingRow.setVisibility(View.VISIBLE);
         primaryButton.setText("Save room");
         primaryButton.setEnabled(true);
         undoButton.setEnabled(true);
         int pending = pendingOpeningType.get();
         int pointsMarked = points.size();
-        String wallName = aimedWall >= 0 ? "Wall " + wallLetter(aimedWall) : "no wall";
+        String wallName = aimedWall >= 0 ? "wall " + wallLetter(aimedWall) : "no wall";
         if (pending == OPENING_NONE) {
             addPointButton.setVisibility(View.GONE);
             hintView.setText(
-                (closedOutline ? "Walls finished (closed). " : "Walls finished (open outline). ")
+                (closedOutline ? "Walls finished (closed outline). " : "Walls finished (open outline). ")
                     + marked + " door(s)/window(s), " + pointsMarked + " outlet(s)/switch(es). "
-                    + "Aim at a wall and choose what to add, or Save room."
+                    + "Aim at a wall and choose what to add, or Save room. Undo with nothing marked goes back to the walls."
             );
         } else if (pending == MARK_OUTLET || pending == MARK_SWITCH) {
             addPointButton.setVisibility(View.VISIBLE);
@@ -774,6 +992,7 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
             backgroundRenderer.draw(frame);
 
             TrackingState trackingState = camera.getTrackingState();
+            tracking = trackingState == TrackingState.TRACKING;
             framesTotal++;
             if (trackingState == TrackingState.TRACKING) {
                 framesTracking++;
@@ -838,8 +1057,23 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
         }
 
         final String text;
+        int current = phase.get();
         if (trackingState != TrackingState.TRACKING) {
             text = describeTrackingProblem(failureReason);
+        } else if (current == PHASE_FLOOR) {
+            text = centreHit
+                ? "Tracking ✓  –  floor candidate shown in green. If it is the floor, press Confirm floor."
+                : "Tracking ✓  –  looking for the floor. Move slowly over an open part of the floor.";
+        } else if (current == PHASE_CORNERS && (hiddenStep == 1 || hiddenStep == 2)) {
+            if (centreHit) {
+                text = "Wall surface marked in yellow  –  press Confirm wall " + hiddenStep + ".";
+            } else if (hoverWall != null) {
+                text = "Wall surface found  –  hold steady…";
+            } else if (!fallbackWallPoints.isEmpty()) {
+                text = fallbackWallPoints.size() + " point(s) tapped on this wall.";
+            } else {
+                text = "No wall surface under the + yet  –  move slowly along the wall, or tap two points on it.";
+            }
         } else if (!planeDetected) {
             text = "Tracking ✓  –  looking for the floor. Move the phone slowly over the floor.";
         } else if (liveSize != null) {
@@ -896,29 +1130,69 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
         return RoomGeometry.area(xs, zs, n);
     }
 
+    // ---- Outline snapshots ---------------------------------------------------
+
+    /** The corners as they are now, for the UI thread's dialogs. */
+    private static final class OutlineSnapshot {
+
+        float[] xs = new float[0];
+        float[] zs = new float[0];
+        boolean[] computed = new boolean[0];
+    }
+
+    /** GL thread only. */
+    private OutlineSnapshot snapshotOutline() {
+        OutlineSnapshot outline = new OutlineSnapshot();
+        int n = corners.size();
+        outline.xs = new float[n];
+        outline.zs = new float[n];
+        outline.computed = new boolean[n];
+        for (int i = 0; i < n; i++) {
+            PlacedCorner corner = corners.get(i);
+            Pose pose = corner.anchor.getPose();
+            outline.xs[i] = pose.tx();
+            outline.zs[i] = pose.tz();
+            outline.computed[i] = corner.computed;
+        }
+        return outline;
+    }
+
+    /** Take a snapshot on the GL thread and hand it to the UI thread. */
+    private void withOutline(java.util.function.Consumer<OutlineSnapshot> use) {
+        surfaceView.queueEvent(() -> {
+            OutlineSnapshot outline = snapshotOutline();
+            runOnUiThread(() -> {
+                if (!isFinishing()) {
+                    use.accept(outline);
+                }
+            });
+        });
+    }
+
+    /** Walls measured so far: one per pair of consecutive corners, plus the closing one when closed. */
+    private int wallCount() {
+        int n = corners.size();
+        if (n < 2) {
+            return 0;
+        }
+        return closedOutline && n >= 3 ? n : n - 1;
+    }
+
     // ---- Floor plane -------------------------------------------------------
 
     /**
-     * Keeps a reference to the plane we treat as the floor, following ARCore's
-     * plane merges via {@link Plane#getSubsumedBy()}. Once a corner has been
-     * placed we refuse to jump to a plane at a noticeably different height, so
-     * the polygon stays on one floor.
+     * Before the floor is confirmed, the plane shown is the candidate under the
+     * "+" (or the lowest one). After, the confirmed floor is kept: it is only
+     * followed through ARCore's plane merges, never swapped for another plane.
      */
     private void refreshFloorPlane(Session currentSession) {
-        Plane candidate = floorPlane;
-        while (candidate != null && candidate.getSubsumedBy() != null) {
-            candidate = candidate.getSubsumedBy();
-        }
-        Plane lowest = findFloorPlane(currentSession);
-        if (candidate == null || candidate.getTrackingState() != TrackingState.TRACKING) {
-            candidate = lowest;
-        } else if (lowest != null && lowest.getCenterPose().ty() < candidate.getCenterPose().ty() - FLOOR_SWITCH_DROP_M) {
-            // What we took for the floor was a counter or a table: the real
-            // floor is lower. Corners keep their position (only x and z are
-            // used); the floor height moves down with it.
-            candidate = lowest;
-            if (lockedFloorY != null) {
-                lockedFloorY = lowest.getCenterPose().ty();
+        Plane candidate;
+        if (!floorConfirmed) {
+            candidate = floorCandidate != null ? followMerges(floorCandidate) : findFloorPlane(currentSession);
+        } else {
+            candidate = followMerges(floorPlane);
+            if (candidate == null || candidate.getTrackingState() != TrackingState.TRACKING) {
+                candidate = findPlaneNear(currentSession, lockedFloorY);
             }
         }
         floorPlane = candidate;
@@ -934,10 +1208,18 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
         }
     }
 
+    private static Plane followMerges(Plane plane) {
+        Plane current = plane;
+        while (current != null && current.getSubsumedBy() != null) {
+            current = current.getSubsumedBy();
+        }
+        return current;
+    }
+
     /**
-     * The floor is the LOWEST real horizontal surface, not the largest: in a
+     * The lowest real horizontal surface - the default floor candidate. In a
      * kitchen the countertop is often the first and biggest plane ARCore
-     * finds, and measuring on it puts every corner at the counter's edge.
+     * finds; the floor is below it.
      */
     private Plane findFloorPlane(Session currentSession) {
         Plane best = null;
@@ -966,43 +1248,125 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
         return best;
     }
 
+    /** The biggest horizontal plane at the confirmed floor height. */
+    private Plane findPlaneNear(Session currentSession, Float y) {
+        if (y == null) {
+            return null;
+        }
+        Plane best = null;
+        float bestArea = 0f;
+        for (Plane plane : currentSession.getAllTrackables(Plane.class)) {
+            if (plane.getTrackingState() != TrackingState.TRACKING || plane.getSubsumedBy() != null) {
+                continue;
+            }
+            if (plane.getType() != Plane.Type.HORIZONTAL_UPWARD_FACING || Math.abs(plane.getCenterPose().ty() - y) > 0.2f) {
+                continue;
+            }
+            float area = plane.getExtentX() * plane.getExtentZ();
+            if (area > bestArea) {
+                bestArea = area;
+                best = plane;
+            }
+        }
+        return best;
+    }
+
+    /** The floor candidate: the horizontal plane under the "+", otherwise the lowest. */
+    private Plane pickFloorCandidate(Frame frame, float screenX, float screenY) {
+        for (HitResult hit : frame.hitTest(screenX, screenY)) {
+            if (!(hit.getTrackable() instanceof Plane)) {
+                continue;
+            }
+            Plane plane = (Plane) hit.getTrackable();
+            if (plane.getType() == Plane.Type.HORIZONTAL_UPWARD_FACING
+                && plane.getTrackingState() == TrackingState.TRACKING
+                && plane.isPoseInPolygon(hit.getHitPose())) {
+                return followMerges(plane);
+            }
+        }
+        Session currentSession = session;
+        return currentSession == null ? null : findFloorPlane(currentSession);
+    }
+
+    /** "Confirm floor" (spec section 3): the measurement base, chosen by the user. */
+    private void confirmFloor() {
+        if (!tracking) {
+            toast("Tracking is lost - hold still until it recovers.");
+            return;
+        }
+        Plane candidate = floorCandidate;
+        if (candidate == null) {
+            showMessage("No floor yet", "No floor has been found under the + yet. Move the phone slowly over an open part of the floor.");
+            return;
+        }
+        floorPlane = candidate;
+        lockedFloorY = candidate.getCenterPose().ty();
+        floorConfirmed = true;
+        phase.set(PHASE_CORNERS);
+        runOnUiThread(this::updateControls);
+    }
+
     // ---- Input -------------------------------------------------------------
 
-    /** @return true when a tap at the screen centre would land somewhere usable. */
+    /** @return true when the "+" is on something usable for the current step. */
     private boolean handleInput(Frame frame, boolean planeDetected) {
         if (undoRequested.getAndSet(false)) {
             performUndo();
         }
 
+        int width = displayRotationHelper.getViewportWidth();
+        int height = displayRotationHelper.getViewportHeight();
+        float centreX = width / 2f;
+        float centreY = height / 2f;
+
         float[] tap;
         while ((tap = tapQueue.poll()) != null) {
             if (tap[0] < 0f || tap[1] < 0f) {
                 // Centre "+" taps are resolved here, against the viewport.
-                tap[0] = displayRotationHelper.getViewportWidth() / 2f;
-                tap[1] = displayRotationHelper.getViewportHeight() / 2f;
+                tap[0] = centreX;
+                tap[1] = centreY;
             }
-            if (phase.get() == PHASE_CORNERS) {
-                handleCornerTap(frame, tap[0], tap[1]);
+            int current = phase.get();
+            if (current == PHASE_FLOOR) {
+                toast("First confirm the floor: aim at an open part of the floor and press Confirm floor.");
+            } else if (current == PHASE_CORNERS) {
+                if (hiddenStep == 1 || hiddenStep == 2) {
+                    addFallbackWallPoint(frame, tap[0], tap[1]);
+                } else if (hiddenStep == 0) {
+                    if (closedOutline) {
+                        toast("The outline is closed. Undo to reopen it, or Finish walls.");
+                    } else {
+                        handleCornerTap(frame, tap[0], tap[1]);
+                    }
+                }
             } else {
                 handleOpeningTap(tap[0], tap[1]);
             }
         }
 
-        if (!planeDetected) {
-            return false;
-        }
-        int width = displayRotationHelper.getViewportWidth();
-        int height = displayRotationHelper.getViewportHeight();
         if (width <= 0 || height <= 0) {
             return false;
         }
+        if (phase.get() == PHASE_FLOOR) {
+            floorCandidate = pickFloorCandidate(frame, centreX, centreY);
+            return floorCandidate != null;
+        }
+        if (!planeDetected && lockedFloorY == null) {
+            return false;
+        }
         if (phase.get() == PHASE_CORNERS) {
-            return resolveFloorPoint(frame, width / 2f, height / 2f, scratchPoint) != null;
+            if (hiddenStep == 1 || hiddenStep == 2) {
+                updateHoverWall(frame, centreX, centreY);
+                return hoverWallStable();
+            }
+            hoverPlane = null;
+            hoverWall = null;
+            return hiddenStep == 0 && !closedOutline && resolveFloorPoint(frame, centreX, centreY, scratchPoint) != null;
         }
 
         // Marking items: the wall under the "+" is the selected wall, and a
         // door/window frame stretches from its first corner to the "+".
-        if (!RoomGeometry.screenPointToRay(viewProjection, width / 2f, height / 2f, width, height, rayOrigin, rayDirection)) {
+        if (!RoomGeometry.screenPointToRay(viewProjection, centreX, centreY, width, height, rayOrigin, rayDirection)) {
             return false;
         }
         OpeningTap first = pendingOpeningTap;
@@ -1028,28 +1392,43 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
     }
 
     private void performUndo() {
-        if (phase.get() == PHASE_CORNERS && hiddenCornerMode) {
-            if (!hiddenCornerPoints.isEmpty()) {
-                hiddenCornerPoints.remove(hiddenCornerPoints.size() - 1);
-            } else {
-                hiddenCornerMode = false;
-            }
-            runOnUiThread(this::updateControls);
+        int current = phase.get();
+        if (current == PHASE_FLOOR) {
             return;
         }
-        if (phase.get() == PHASE_CORNERS) {
-            if (!corners.isEmpty()) {
+        if (current == PHASE_CORNERS) {
+            if (hiddenStep == 3) {
+                return; // the corner dialog decides
+            }
+            if (hiddenStep > 0) {
+                if (!fallbackWallPoints.isEmpty()) {
+                    fallbackWallPoints.remove(fallbackWallPoints.size() - 1);
+                } else if (hiddenStep == 2) {
+                    hiddenStep = 1;
+                    hiddenWall1 = null;
+                } else {
+                    stopHiddenCorner();
+                }
+            } else if (closedOutline) {
+                // Reopen: the closing segment was the last action.
+                closedOutline = false;
+            } else if (!corners.isEmpty()) {
                 corners.remove(corners.size() - 1).anchor.detach();
                 cornerCount.set(corners.size());
-                if (corners.isEmpty()) {
-                    lockedFloorY = null;
-                }
+            } else {
+                // Nothing measured yet: back to choosing the floor.
+                phase.set(PHASE_FLOOR);
+                floorConfirmed = false;
+                lockedFloorY = null;
+                floorCandidate = null;
             }
         } else if (pendingOpeningTap != null || pendingOpeningType.get() != OPENING_NONE) {
             // Abandon the opening the user was part-way through marking, and
             // clear the door/window selection so the next taps are not
             // silently swallowed as opening taps.
             pendingOpeningTap = null;
+            previewValid = false;
+            liveSize = null;
             pendingOpeningType.set(OPENING_NONE);
         } else if (!markOrder.isEmpty()) {
             char last = markOrder.remove(markOrder.size() - 1);
@@ -1060,9 +1439,9 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
                 openingCount.set(openings.size());
             }
         } else {
-            // Nothing marked yet, so let the user go back to editing corners.
+            // Back to editing the walls; items are blocked again until the
+            // walls are finished and confirmed again (spec section 14).
             phase.set(PHASE_CORNERS);
-            closedOutline = true;
             aimedWall = -1;
         }
         runOnUiThread(this::updateControls);
@@ -1073,13 +1452,9 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
             toast("That is as many corners as the scanner handles.");
             return;
         }
-        if (hiddenCornerMode) {
-            handleHiddenCornerTap(frame, screenX, screenY);
-            return;
-        }
         FloorPoint point = resolveFloorPoint(frame, screenX, screenY, scratchPoint);
         if (point == null) {
-            toast("The floor isn't found yet. Sweep the phone slowly over the floor (tile joints help), then aim again.");
+            toast("Nothing to measure under the + yet. Sweep the phone slowly (tile joints help), then aim again.");
             return;
         }
 
@@ -1101,76 +1476,237 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
         }
         corners.add(new PlacedCorner(anchor, point.extrapolated));
         cornerCount.set(corners.size());
-        if (lockedFloorY == null) {
-            lockedFloorY = point.y;
+        runOnUiThread(this::updateControls);
+    }
+
+    // ---- Hidden corner (spec sections 4-7) ------------------------------------
+
+    /** Follow the wall surface under the "+": which plane, its direction, how high it reaches. */
+    private void updateHoverWall(Frame frame, float screenX, float screenY) {
+        float floorY = lockedFloorY != null ? lockedFloorY : floorPoint[1];
+        Plane found = null;
+        Pose hitPose = null;
+        for (HitResult hit : frame.hitTest(screenX, screenY)) {
+            if (!(hit.getTrackable() instanceof Plane)) {
+                continue;
+            }
+            Plane plane = (Plane) hit.getTrackable();
+            if (plane.getTrackingState() != TrackingState.TRACKING || !plane.isPoseInPolygon(hit.getHitPose())) {
+                continue;
+            }
+            if (plane.getType() == Plane.Type.VERTICAL) {
+                found = followMerges(plane);
+                hitPose = hit.getHitPose();
+                break;
+            }
+            if (plane.getType() == Plane.Type.HORIZONTAL_UPWARD_FACING && hit.getHitPose().ty() - floorY > FLOOR_TOLERANCE_M) {
+                continue; // a counter or table in front of the wall: look past it
+            }
         }
+        if (found == null) {
+            hoverPlane = null;
+            hoverWall = null;
+            return;
+        }
+        if (found != hoverPlane) {
+            hoverPlane = found;
+            hoverSince = System.currentTimeMillis();
+        }
+        float[] normal = found.getCenterPose().getYAxis();
+        float top = planeTop(found) - floorY;
+        hoverWall = new WallLine(hitPose.tx(), hitPose.tz(), -normal[2], normal[0], top, "surface");
+    }
+
+    private boolean hoverWallStable() {
+        return hoverWall != null && System.currentTimeMillis() - hoverSince >= WALL_STABLE_MS;
+    }
+
+    /** World height of the highest point of a plane's polygon. */
+    private float planeTop(Plane plane) {
+        FloatBuffer polygon = plane.getPolygon();
+        int count = polygon.limit() / 2;
+        plane.getCenterPose().toMatrix(poseMatrix, 0);
+        float top = -Float.MAX_VALUE;
+        for (int i = 0; i < count; i++) {
+            transformPlaneLocal(polygon.get(i * 2), polygon.get(i * 2 + 1));
+            top = Math.max(top, worldPoint[1]);
+        }
+        return top;
+    }
+
+    /** On a wall ARCore has no surface for (plain white), two tapped points give its line. */
+    private void addFallbackWallPoint(Frame frame, float screenX, float screenY) {
+        FloorPoint point = resolveFloorPoint(frame, screenX, screenY, scratchPoint);
+        if (point == null) {
+            toast("Aim the + at the wall itself.");
+            return;
+        }
+        if (fallbackWallPoints.size() >= 2) {
+            fallbackWallPoints.remove(1);
+        }
+        fallbackWallPoints.add(new float[] { point.x, point.z });
+        toast(fallbackWallPoints.size() == 1 ? "Point 1 on this wall. Tap a second point along it, then Confirm." : "Two points on this wall. Press Confirm.");
+    }
+
+    /** "Confirm wall": the marked surface (or two tapped points) becomes the wall. */
+    private void confirmHiddenWall() {
+        if (!tracking) {
+            toast("Tracking is lost - hold still until it recovers.");
+            return;
+        }
+        WallLine wall = null;
+        if (hoverWallStable()) {
+            wall = hoverWall;
+        } else if (fallbackWallPoints.size() >= 2) {
+            float[] a = fallbackWallPoints.get(0);
+            float[] b = fallbackWallPoints.get(1);
+            if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 0.2) {
+                toast("The two points on the wall must be at least 20 cm apart.");
+                return;
+            }
+            wall = new WallLine(a[0], a[1], b[0] - a[0], b[1] - a[1], Float.NaN, "points");
+        }
+        if (wall == null) {
+            // Spec section 7: never invent a position.
+            showMessage(
+                "Wall not found",
+                "Can't determine the wall's position from the current scan. Try another visible part of the wall, "
+                    + "tap two points along it, or complete it with a manual measurement."
+            );
+            return;
+        }
+        if (!Float.isNaN(wall.topAboveFloor) && wall.topAboveFloor < LOW_SURFACE_TOP_M) {
+            // Spec section 7: a cabinet front is not the wall behind it.
+            WallLine candidate = wall;
+            runOnUiThread(() -> {
+                if (isFinishing()) {
+                    return;
+                }
+                new AlertDialog.Builder(this)
+                    .setTitle("Is this the wall?")
+                    .setMessage(String.format(
+                        Locale.US,
+                        "This surface ends %.2f m above the floor - it may be furniture (a cabinet or a counter), not the "
+                            + "wall. Aim at the wall itself, above or beside the furniture.",
+                        candidate.topAboveFloor
+                    ))
+                    .setPositiveButton("Choose again", null)
+                    .setNegativeButton("It is the wall", (dialog, which) -> surfaceView.queueEvent(() -> acceptHiddenWall(candidate)))
+                    .show();
+            });
+            return;
+        }
+        acceptHiddenWall(wall);
+    }
+
+    private void acceptHiddenWall(WallLine wall) {
+        fallbackWallPoints.clear();
+        hoverPlane = null;
+        hoverWall = null;
+        if (hiddenStep == 1) {
+            hiddenWall1 = wall;
+            hiddenStep = 2;
+            runOnUiThread(this::updateControls);
+        } else if (hiddenStep == 2) {
+            hiddenWall2 = wall;
+            computeHiddenCorner();
+        }
+    }
+
+    /** Wall 1 = the wall just measured (spec section 5: no need to scan it again). */
+    private void useLastWallAsFirst() {
+        int n = corners.size();
+        if (n < 2) {
+            return;
+        }
+        Pose a = corners.get(n - 2).anchor.getPose();
+        Pose b = corners.get(n - 1).anchor.getPose();
+        hiddenWall1 = new WallLine(a.tx(), a.tz(), b.tx() - a.tx(), b.tz() - a.tz(), Float.NaN, "measured");
+        fallbackWallPoints.clear();
+        hiddenStep = 2;
+        runOnUiThread(this::updateControls);
+    }
+
+    private void stopHiddenCorner() {
+        hiddenStep = 0;
+        hiddenWall1 = null;
+        hiddenWall2 = null;
+        proposedCorner = null;
+        hoverPlane = null;
+        hoverWall = null;
+        fallbackWallPoints.clear();
         runOnUiThread(this::updateControls);
     }
 
     /**
-     * A corner hidden behind a kitchen or a wardrobe: the user marks two points
-     * on each of the two visible walls that meet there (at any height - each
-     * is dropped to the floor), and the corner is where the two wall lines
-     * cross, exactly as if the walls were extended behind the furniture.
+     * Where the two walls meet (spec section 6). Both are vertical, so the line
+     * where their planes cross is vertical too, and its foot on the floor is
+     * where the two wall lines cross on the floor. No right angle is assumed.
      */
-    private void handleHiddenCornerTap(Frame frame, float screenX, float screenY) {
-        FloorPoint point = resolveFloorPoint(frame, screenX, screenY, scratchPoint);
-        if (point == null) {
-            toast("Aim the + at the wall itself and try again.");
+    private void computeHiddenCorner() {
+        WallLine w1 = hiddenWall1;
+        WallLine w2 = hiddenWall2;
+        if (w1 == null || w2 == null) {
             return;
         }
-        hiddenCornerPoints.add(new float[] { point.x, point.z });
-        if (hiddenCornerPoints.size() < 4) {
+        float cross = w1.dx * w2.dz - w1.dz * w2.dx;
+        if (Math.abs(cross) < 0.26f) {
+            // Less than ~15 degrees apart: they never meet cleanly.
+            hiddenWall2 = null;
+            hiddenStep = 1;
+            hiddenWall1 = null;
             runOnUiThread(this::updateControls);
+            showMessage("Choose the walls again", "Those two walls are almost parallel, so they don't meet in a corner. Choose the two walls that meet at the hidden corner.");
             return;
         }
+        float t = ((w2.px - w1.px) * w2.dz - (w2.pz - w1.pz) * w2.dx) / cross;
+        float cx = w1.px + t * w1.dx;
+        float cz = w1.pz + t * w1.dz;
+        float reach1 = (float) Math.hypot(cx - w1.px, cz - w1.pz);
+        float reach2 = (float) Math.hypot(cx - w2.px, cz - w2.pz);
+        if (reach1 > MAX_HIDDEN_CORNER_REACH_M || reach2 > MAX_HIDDEN_CORNER_REACH_M) {
+            hiddenWall1 = null;
+            hiddenWall2 = null;
+            hiddenStep = 1;
+            runOnUiThread(this::updateControls);
+            showMessage(
+                "Choose the walls again",
+                String.format(Locale.US, "The two walls would meet %.1f m away from where you aimed - that is not a "
+                    + "sensible corner. Aim at visible parts of the two walls, closer to the hidden corner.", Math.max(reach1, reach2))
+            );
+            return;
+        }
+        float[] corner = new float[] { cx, cz };
+        float[][] extensions = new float[][] { { w1.px, w1.pz, cx, cz }, { w2.px, w2.pz, cx, cz } };
+        proposedCorner = corner;
+        hiddenStep = 3;
+        OutlineSnapshot outline = snapshotOutline();
+        runOnUiThread(() -> {
+            updateControls();
+            showHiddenCornerPreview(outline, corner, extensions);
+        });
+    }
 
-        float[] a1 = hiddenCornerPoints.get(0);
-        float[] a2 = hiddenCornerPoints.get(1);
-        float[] b1 = hiddenCornerPoints.get(2);
-        float[] b2 = hiddenCornerPoints.get(3);
-        hiddenCornerPoints.clear();
-        hiddenCornerMode = false;
-
-        float dax = a2[0] - a1[0];
-        float daz = a2[1] - a1[1];
-        float dbx = b2[0] - b1[0];
-        float dbz = b2[1] - b1[1];
-        float lenA = (float) Math.hypot(dax, daz);
-        float lenB = (float) Math.hypot(dbx, dbz);
-        if (lenA < 0.2f || lenB < 0.2f) {
-            toast("The two points on a wall must be at least 20 cm apart. Try the hidden corner again.");
-            runOnUiThread(this::updateControls);
-            return;
-        }
-        float cross = dax * dbz - daz * dbx;
-        if (Math.abs(cross) < 0.25f * lenA * lenB) {
-            // Less than ~15 degrees between the walls: they never meet cleanly.
-            toast("Those two walls are almost parallel, so they don't meet in a corner. Try again.");
-            runOnUiThread(this::updateControls);
-            return;
-        }
-        float t = ((b1[0] - a1[0]) * dbz - (b1[1] - a1[1]) * dbx) / cross;
-        float cx = a1[0] + t * dax;
-        float cz = a1[1] + t * daz;
+    /** "Confirm corner": the calculated corner joins the outline, marked as calculated. */
+    private void addComputedCorner(float[] corner) {
         float floorY = lockedFloorY != null ? lockedFloorY : floorPoint[1];
-
         Session currentSession = session;
         if (currentSession == null) {
             return;
         }
         try {
-            Anchor anchor = currentSession.createAnchor(Pose.makeTranslation(cx, floorY, cz));
-            corners.add(new PlacedCorner(anchor, false));
+            Anchor anchor = currentSession.createAnchor(Pose.makeTranslation(corner[0], floorY, corner[1]));
+            corners.add(new PlacedCorner(anchor, false, true));
             cornerCount.set(corners.size());
-            if (lockedFloorY == null) {
-                lockedFloorY = floorY;
-            }
-            toast("Hidden corner placed where the two walls meet.");
+            toast("Calculated corner added.");
         } catch (Exception e) {
-            Log.w(TAG, "Could not anchor hidden corner", e);
+            Log.w(TAG, "Could not anchor the calculated corner", e);
             toast("Lost tracking for a moment. Try the hidden corner again.");
         }
+        hiddenStep = 0;
+        hiddenWall1 = null;
+        hiddenWall2 = null;
+        proposedCorner = null;
         runOnUiThread(this::updateControls);
     }
 
@@ -1473,6 +2009,12 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
                 vertexScratch[i * 3 + 2] = worldPoint[2];
             }
             boolean vertical = plane.getType() == Plane.Type.VERTICAL;
+            if (plane == hoverPlane) {
+                boolean stable = hoverWallStable();
+                lineRenderer.draw(viewProjection, vertexScratch, vertexCount, GLES20.GL_LINE_LOOP, 1f, stable ? 0.9f : 1f, stable ? 0.15f : 1f, 1f, 7f, 6f);
+                drawn++;
+                continue;
+            }
             lineRenderer.draw(
                 viewProjection,
                 vertexScratch,
@@ -1503,13 +2045,20 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
             vertexScratch[i * 3 + 2] = pose.tz();
         }
 
-        boolean closed = phase.get() == PHASE_OPENINGS && closedOutline && n >= 3;
+        boolean closed = closedOutline && n >= 3;
+        if (closed) {
+            float[] closing = new float[] {
+                vertexScratch[(n - 1) * 3], vertexScratch[(n - 1) * 3 + 1], vertexScratch[(n - 1) * 3 + 2],
+                vertexScratch[0], vertexScratch[1], vertexScratch[2],
+            };
+            lineRenderer.draw(viewProjection, closing, 2, GLES20.GL_LINES, 1f, 0.55f, 0.1f, 1f, 6f, 6f);
+        }
         if (n >= 2) {
             lineRenderer.draw(
                 viewProjection,
                 vertexScratch,
                 n,
-                closed ? GLES20.GL_LINE_LOOP : GLES20.GL_LINE_STRIP,
+                GLES20.GL_LINE_STRIP,
                 0.15f,
                 1f,
                 0.45f,
@@ -1582,18 +2131,36 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
             lineRenderer.draw(viewProjection, previewRect, 4, GLES20.GL_LINE_LOOP, 1f, 1f, 1f, 1f, 5f, 6f);
         }
 
-        // Hidden corner: the wall points marked so far.
-        int hidden = hiddenCornerPoints.size();
-        if (hidden > 0) {
-            float base = lockedFloorY != null ? lockedFloorY : 0f;
-            float[] marks = new float[hidden * 3];
-            for (int i = 0; i < hidden; i++) {
-                float[] point = hiddenCornerPoints.get(i);
+        float base = lockedFloorY != null ? lockedFloorY : 0f;
+        for (PlacedCorner corner : corners) {
+            if (corner.computed) {
+                Pose pose = corner.anchor.getPose();
+                lineRenderer.draw(viewProjection, new float[] { pose.tx(), pose.ty(), pose.tz() }, 1, GLES20.GL_POINTS, 1f, 0.55f, 0.1f, 1f, 1f, 30f);
+            }
+        }
+        float[] proposed = proposedCorner;
+        if (proposed != null) {
+            lineRenderer.draw(viewProjection, new float[] { proposed[0], base, proposed[1] }, 1, GLES20.GL_POINTS, 0.8f, 0.2f, 0.8f, 1f, 1f, 34f);
+            WallLine w1 = hiddenWall1;
+            WallLine w2 = hiddenWall2;
+            if (w1 != null && w2 != null) {
+                float[] guides = new float[] {
+                    w1.px, base, w1.pz, proposed[0], base, proposed[1],
+                    w2.px, base, w2.pz, proposed[0], base, proposed[1],
+                };
+                lineRenderer.draw(viewProjection, guides, 4, GLES20.GL_LINES, 0.8f, 0.2f, 0.8f, 1f, 4f, 6f);
+            }
+        }
+        int tapped = fallbackWallPoints.size();
+        if (tapped > 0) {
+            float[] marks = new float[tapped * 3];
+            for (int i = 0; i < tapped; i++) {
+                float[] point = fallbackWallPoints.get(i);
                 marks[i * 3] = point[0];
                 marks[i * 3 + 1] = base;
                 marks[i * 3 + 2] = point[1];
             }
-            lineRenderer.draw(viewProjection, marks, hidden, GLES20.GL_POINTS, 1f, 0.3f, 1f, 1f, 1f, 22f);
+            lineRenderer.draw(viewProjection, marks, tapped, GLES20.GL_POINTS, 1f, 0.3f, 1f, 1f, 1f, 22f);
         }
 
         if (pendingOpeningTap != null && n >= 3) {
@@ -1674,6 +2241,11 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
         }
 
         outcome.closed = closedOutline && n >= 3;
+        outcome.squareRequested = squareRequested && outcome.closed;
+        outcome.computed = new boolean[n];
+        for (int i = 0; i < n; i++) {
+            outcome.computed[i] = corners.get(i).computed;
+        }
 
         int pointCount = points.size();
         outcome.pointWalls = new int[pointCount];
@@ -1829,6 +2401,8 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
         data.putExtra(EXTRA_OUT_POINT_HEIGHT, outcome.pointHeights);
         data.putExtra(EXTRA_OUT_POINT_TYPE, outcome.pointTypes);
         data.putExtra(EXTRA_OUT_CLOSED, outcome.closed);
+        data.putExtra(EXTRA_OUT_CORNER_COMPUTED, outcome.computed);
+        data.putExtra(EXTRA_OUT_SQUARE, outcome.squareRequested);
         data.putExtra(EXTRA_OUT_HEIGHT_SOURCE, outcome.heightSource);
         setResult(RESULT_OK, data);
         finish();
@@ -1845,10 +2419,39 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
         final Anchor anchor;
         /** True when the point came from the floor plane's infinite extension. */
         final boolean extrapolated;
+        /** True when the corner was calculated from two walls (hidden corner), not seen. */
+        final boolean computed;
 
         PlacedCorner(Anchor anchor, boolean extrapolated) {
+            this(anchor, extrapolated, false);
+        }
+
+        PlacedCorner(Anchor anchor, boolean extrapolated, boolean computed) {
             this.anchor = anchor;
             this.extrapolated = extrapolated;
+            this.computed = computed;
+        }
+    }
+
+    /** A wall as a line on the floor: a point on it and its horizontal direction. */
+    private static final class WallLine {
+
+        final float px;
+        final float pz;
+        final float dx;
+        final float dz;
+        /** How high the detected wall surface reaches above the floor (NaN when unknown). */
+        final float topAboveFloor;
+        final String source;
+
+        WallLine(float px, float pz, float dx, float dz, float topAboveFloor, String source) {
+            float length = (float) Math.hypot(dx, dz);
+            this.px = px;
+            this.pz = pz;
+            this.dx = length > 0 ? dx / length : 1f;
+            this.dz = length > 0 ? dz / length : 0f;
+            this.topAboveFloor = topAboveFloor;
+            this.source = source;
         }
     }
 
@@ -1935,6 +2538,8 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
         float[] pointHeights = new float[0];
         String[] pointTypes = new String[0];
         boolean closed = true;
+        boolean squareRequested;
+        boolean[] computed = new boolean[0];
         String heightSource = "default";
     }
 

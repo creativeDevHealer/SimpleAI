@@ -195,6 +195,9 @@ const canvasLabels = computed(() => ({
     wall: t('quotes.drawing.wallDefault'),
     floor: t('quotes.drawing.floorDefault'),
     ceiling: t('quotes.drawing.ceilingDefault'),
+    completed: t('quotes.drawing.completedWall'),
+    areaMissing: t('quotes.drawing.areaMissingOpen'),
+    computedCorner: t('quotes.drawing.computedCorner'),
 }))
 
 // Live validation drives the red/amber highlights.

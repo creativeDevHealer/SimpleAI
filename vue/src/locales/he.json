@@ -2251,9 +2251,16 @@
         "note": "הערה",
         "notePlaceholder": "כתוב הערה…",
         "wallSummary": "ברוטו {gross} · פתחים {openings} · נטו {net}",
-        "areaSummary": "שטח {area} · היקף {perimeter}"
+        "areaSummary": "שטח {area} · היקף {perimeter}",
+        "heightDefault": "הגובה הוא ברירת המחדל 2.80 מ׳ - לא נמדד. שטח הקיר מחושב לפיו.",
+        "wallCompleted": "הקיר הזה הושלם בסגירת המתאר - הוא לא נמדד.",
+        "outlineOpen": "מתאר פתוח: אין שטח רצפה. סגור את המתאר בשרטוט כדי לקבל אותו.",
+        "computedCorners": "{n} פינות חושבו לפי הקירות (מוסתרות מאחורי רהיט), ולא נראו ישירות."
       },
-      "backToPhotos": "חזרה לתמונות"
+      "backToPhotos": "חזרה לתמונות",
+      "completedWall": "הושלם",
+      "areaMissingOpen": "שטח רצפה חסר - מתאר פתוח",
+      "computedCorner": "פינה מחושבת (לפי הקירות)"
     },
     "issues": {
       "titleErrors": "יש להשלים את השרטוט",

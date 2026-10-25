@@ -196,17 +196,22 @@ public class ARRoomScannerPlugin extends Plugin implements RoomScanBridge.Progre
 
         float[] xs = data.getFloatArrayExtra(ARRoomScanActivity.EXTRA_OUT_CORNERS_X);
         float[] zs = data.getFloatArrayExtra(ARRoomScanActivity.EXTRA_OUT_CORNERS_Z);
-        if (xs == null || zs == null || xs.length != zs.length || xs.length < 3) {
+        // An open outline may be a single wall (two corners); a closed one needs three.
+        boolean closedOutline = data.getBooleanExtra(ARRoomScanActivity.EXTRA_OUT_CLOSED, true);
+        if (xs == null || zs == null || xs.length != zs.length || xs.length < (closedOutline ? 3 : 2)) {
             // Never hand JavaScript a polygon that is not a polygon.
             call.reject("The scan did not produce a usable floor outline.", ERR_SCAN_FAILED);
             return;
         }
 
+        boolean[] computed = data.getBooleanArrayExtra(ARRoomScanActivity.EXTRA_OUT_CORNER_COMPUTED);
         JSArray corners = new JSArray();
         for (int i = 0; i < xs.length; i++) {
             JSObject corner = new JSObject();
             corner.put("x", (double) xs[i]);
             corner.put("z", (double) zs[i]);
+            // Calculated from two walls (hidden corner) rather than seen.
+            corner.put("computed", computed != null && i < computed.length && computed[i]);
             corners.put(corner);
         }
 
@@ -261,6 +266,8 @@ public class ARRoomScannerPlugin extends Plugin implements RoomScanBridge.Progre
         response.put("closed", data.getBooleanExtra(ARRoomScanActivity.EXTRA_OUT_CLOSED, true));
         String heightSource = data.getStringExtra(ARRoomScanActivity.EXTRA_OUT_HEIGHT_SOURCE);
         response.put("heightSource", heightSource != null ? heightSource : "default");
+        // Squaring to 90 degrees happens only when the user asked for it.
+        response.put("squareRequested", data.getBooleanExtra(ARRoomScanActivity.EXTRA_OUT_SQUARE, false));
         response.put("confidence", (double) data.getFloatExtra(ARRoomScanActivity.EXTRA_OUT_CONFIDENCE, 0f));
         response.put("method", method);
         response.put("deviceSupportsDepth", data.getBooleanExtra(ARRoomScanActivity.EXTRA_OUT_DEPTH, false));

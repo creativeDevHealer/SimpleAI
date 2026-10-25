@@ -11,6 +11,8 @@ import type { PluginListenerHandle } from '@capacitor/core';
 export interface RoomCorner {
   x: number;
   z: number;
+  /** Calculated from two walls (hidden corner), not seen directly. */
+  computed?: boolean;
 }
 
 /**
@@ -60,6 +62,8 @@ export interface RoomScanResult {
   closed: boolean;
   /** 'default' (the 2.80 m default, kept) or 'entered' (typed by the user). Never measured. */
   heightSource: 'default' | 'entered';
+  /** True only when the user explicitly asked for the corners to be squared to 90 degrees. */
+  squareRequested: boolean;
   /** 0..1, derived from tracking quality and geometry sanity checks. */
   confidence: number;
   method: RoomScanMethod;
