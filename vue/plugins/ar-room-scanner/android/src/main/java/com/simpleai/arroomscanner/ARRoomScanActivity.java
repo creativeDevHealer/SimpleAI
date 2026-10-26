@@ -279,6 +279,9 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
 
     private Plane floorPlane;
     private Float lockedFloorY;
+    /** When the confirmed floor stopped being tracked (0 = it is tracked). */
+    private long floorLostSince;
+    private boolean floorLostReported;
     private final float[] floorPoint = new float[3];
     private final float[] floorNormal = new float[] { 0f, 1f, 0f };
 
@@ -486,12 +489,11 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
         statusView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
         statusView.setPadding(dp(16), dp(14), dp(16), dp(14));
         statusView.setText("Starting AR…");
-        FrameLayout.LayoutParams statusParams = new FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        );
-        statusParams.gravity = Gravity.TOP;
-        root.addView(statusView, statusParams);
+        // Status and step hint stacked, so a status that wraps to three lines
+        // pushes the hint down instead of being drawn over it.
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.VERTICAL);
+        header.addView(statusView, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         hintView = new TextView(this);
         hintView.setTextColor(Color.WHITE);
@@ -499,13 +501,13 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
         hintView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
         hintView.setPadding(dp(16), dp(8), dp(16), dp(8));
         hintView.setText("Point the phone at the floor and wait for the grid to appear.");
-        FrameLayout.LayoutParams hintParams = new FrameLayout.LayoutParams(
+        header.addView(hintView, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        FrameLayout.LayoutParams headerParams = new FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
         );
-        hintParams.gravity = Gravity.TOP;
-        hintParams.topMargin = dp(58);
-        root.addView(hintView, hintParams);
+        headerParams.gravity = Gravity.TOP;
+        root.addView(header, headerParams);
 
         reticleView = new TextView(this);
         reticleView.setText("+");
@@ -1016,11 +1018,19 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
             }
 
             refreshFloorPlane(currentSession);
+            if (trackingState == TrackingState.TRACKING) {
+                checkFloorLost();
+            }
+            logPlanes(currentSession);
             boolean planeDetected = floorPlane != null;
             publishProgress(trackingState, planeDetected);
 
             if (trackingState != TrackingState.TRACKING) {
-                tapQueue.clear();
+                if (!tapQueue.isEmpty()) {
+                    // Never swallow a press silently: say why nothing was placed.
+                    tapQueue.clear();
+                    toast("Not placed - AR is not tracking right now. " + describeTrackingProblem(camera.getTrackingFailureReason()));
+                }
                 reportStatus(trackingState, camera.getTrackingFailureReason(), planeDetected, false);
                 return;
             }
@@ -1211,6 +1221,11 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
             if (candidate == null || candidate.getTrackingState() != TrackingState.TRACKING) {
                 candidate = findPlaneNear(currentSession, lockedFloorY);
             }
+            if (candidate != null && candidate.getTrackingState() == TrackingState.TRACKING) {
+                // ARCore keeps refining its map; the confirmed floor moves with
+                // it, so it is still found (and still under the corners) later.
+                lockedFloorY = candidate.getCenterPose().ty();
+            }
         }
         floorPlane = candidate;
         if (floorPlane != null) {
@@ -1223,6 +1238,97 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
             floorNormal[1] = normal[1];
             floorNormal[2] = normal[2];
         }
+    }
+
+    /**
+     * After a tracking loss ARCore can start a new map: the confirmed floor
+     * (and anything anchored to the old map) is paused for good, and every aim
+     * would read "nothing to measure". Instead of leaving the user stuck, go
+     * back to choosing the floor - straight away when nothing was measured yet,
+     * otherwise say what happened and how to get out of it.
+     */
+    private void checkFloorLost() {
+        if (!floorConfirmed || floorPlane != null) {
+            floorLostSince = 0;
+            floorLostReported = false;
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (floorLostSince == 0) {
+            floorLostSince = now;
+            return;
+        }
+        if (now - floorLostSince < 2000L) {
+            return;
+        }
+        if (corners.isEmpty() && phase.get() == PHASE_CORNERS) {
+            if (hiddenStep == 3) {
+                return; // the corner dialog is open; it decides first
+            }
+            hiddenStep = 0;
+            hiddenWall1 = null;
+            hiddenWall2 = null;
+            fallbackWallPoints.clear();
+            hoverPlane = null;
+            hoverWall = null;
+            phase.set(PHASE_FLOOR);
+            floorConfirmed = false;
+            lockedFloorY = null;
+            floorCandidate = null;
+            floorLostSince = 0;
+            floorLostReported = false;
+            runOnUiThread(this::updateControls);
+            showMessage("Confirm the floor again", "AR lost its position for a moment and has lost the floor. Aim at an open part of the floor and press Confirm floor again.");
+            return;
+        }
+        if (floorLostReported) {
+            return;
+        }
+        floorLostReported = true;
+        boolean cornersTracked = false;
+        for (PlacedCorner corner : corners) {
+            if (corner.anchor.getTrackingState() == TrackingState.TRACKING) {
+                cornersTracked = true;
+                break;
+            }
+        }
+        if (!cornersTracked) {
+            showMessage(
+                "AR lost its position",
+                "AR lost track of the room for a moment, together with the floor and the corners placed so far. "
+                    + "Point the phone back at the area where you started and move slowly so it can find its place again. "
+                    + "If it does not recover, press Undo to remove the corners and measure the walls again."
+            );
+        }
+    }
+
+    private long lastPlaneLogAt;
+
+    /** Every 2 s in the log: what ARCore has found - the first thing to look at when the floor is not found. */
+    private void logPlanes(Session currentSession) {
+        long now = System.currentTimeMillis();
+        if (now - lastPlaneLogAt < 2000L) {
+            return;
+        }
+        lastPlaneLogAt = now;
+        StringBuilder line = new StringBuilder("planes:");
+        for (Plane plane : currentSession.getAllTrackables(Plane.class)) {
+            if (plane.getSubsumedBy() != null) {
+                continue;
+            }
+            line.append(String.format(
+                Locale.US,
+                " [%s %s y=%.2f %.1fx%.1f]",
+                plane.getType().name().substring(0, 5),
+                plane.getTrackingState().name().substring(0, 4),
+                plane.getCenterPose().ty(),
+                plane.getExtentX(),
+                plane.getExtentZ()
+            ));
+        }
+        line.append(" floor=").append(floorPlane == null ? "none" : String.format(Locale.US, "y=%.2f", floorPlane.getCenterPose().ty()));
+        line.append(" phase=").append(phase.get()).append(" corners=").append(corners.size());
+        Log.d(TAG, line.toString());
     }
 
     private static Plane followMerges(Plane plane) {
@@ -1477,6 +1583,7 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
         }
         FloorPoint point = resolveFloorPoint(frame, screenX, screenY, scratchPoint);
         if (point == null) {
+            logRefusedAim(frame, screenX, screenY);
             toast("Nothing to measure under the + . Aim at the floor, a wall, or where the counter meets the wall - or use Hidden corner.");
             return;
         }
@@ -1868,6 +1975,31 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
         return new FloorPoint(out[0], floorY, out[2], null, true, AIM_EXTENDED, floorY);
     }
 
+    /** In the log: why a tap found nothing to measure - every hit, and the floor ray. */
+    private void logRefusedAim(Frame frame, float screenX, float screenY) {
+        float floorY = lockedFloorY != null ? lockedFloorY : floorPoint[1];
+        StringBuilder line = new StringBuilder(String.format(Locale.US, "refused aim: floorY=%.2f hits:", floorY));
+        for (HitResult hit : frame.hitTest(screenX, screenY)) {
+            Trackable trackable = hit.getTrackable();
+            String what = trackable instanceof Plane ? "plane-" + ((Plane) trackable).getType().name().substring(0, 5)
+                + (((Plane) trackable).isPoseInPolygon(hit.getHitPose()) ? "-in" : "-out") : trackable.getClass().getSimpleName();
+            line.append(String.format(Locale.US, " [%s y=%.2f d=%.2f]", what, hit.getHitPose().ty(), hit.getDistance()));
+        }
+        int width = displayRotationHelper.getViewportWidth();
+        int height = displayRotationHelper.getViewportHeight();
+        if (RoomGeometry.screenPointToRay(viewProjection, screenX, screenY, width, height, rayOrigin, rayDirection)) {
+            float[] planePoint = new float[] { floorPoint[0], floorY, floorPoint[2] };
+            float t = RoomGeometry.rayPlaneDistance(rayOrigin, rayDirection, planePoint, floorNormal);
+            line.append(String.format(
+                Locale.US,
+                " ray o=(%.2f,%.2f,%.2f) d=(%.2f,%.2f,%.2f) t=%.2f normal=(%.2f,%.2f,%.2f)",
+                rayOrigin[0], rayOrigin[1], rayOrigin[2], rayDirection[0], rayDirection[1], rayDirection[2], t,
+                floorNormal[0], floorNormal[1], floorNormal[2]
+            ));
+        }
+        Log.d(TAG, line.toString());
+    }
+
     /** What the "+" is on, in words, for the status line. */
     private static String describeAim(FloorPoint point) {
         if (point == null) {
@@ -2123,6 +2255,12 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
                 drawn++;
                 continue;
             }
+            if (plane == floorPlane) {
+                // Green: the on-screen instructions call the floor "the green outline".
+                lineRenderer.draw(viewProjection, vertexScratch, vertexCount, GLES20.GL_LINE_LOOP, 0.2f, 0.95f, 0.35f, 0.95f, 5f, 6f);
+                drawn++;
+                continue;
+            }
             lineRenderer.draw(
                 viewProjection,
                 vertexScratch,
@@ -2130,9 +2268,9 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
                 GLES20.GL_LINE_LOOP,
                 vertical ? 0.85f : 0.2f,
                 vertical ? 0.35f : 0.85f,
-                vertical ? 0.95f : 0.95f,
-                plane == floorPlane ? 0.9f : 0.35f,
-                plane == floorPlane ? 4f : 2f,
+                0.95f,
+                0.35f,
+                2f,
                 6f
             );
             drawn++;

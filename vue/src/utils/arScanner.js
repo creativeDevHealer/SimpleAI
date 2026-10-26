@@ -143,16 +143,18 @@ export function squareRoomScan(result) {
  * the drawing screen — not a claim about what is installed.
  */
 export function roomScanToElements(result, { types = [], elements = [], defaultMaterial = null, labels = {} } = {}) {
-  const corners = (result?.corners || []).map((c) => [Number(c.x), Number(c.z)]);
+  // Native floats arrive as 2.799999952316284: keep millimetres, drop the noise.
+  const mm = (value) => Math.round(Number(value) * 1000) / 1000;
+  const corners = (result?.corners || []).map((c) => [mm(c.x), mm(c.z)]);
   const room = makeRoomFromPolygon(corners, {
     types,
     elements,
     defaultMaterial,
     labels,
-    height: result?.wallHeightM,
+    height: result?.wallHeightM ? mm(result.wallHeightM) : result?.wallHeightM,
     open: result?.closed === false,
     closingCompleted: result?.closed !== false && (result?.corners || []).length >= 3,
-    computedPoints: (result?.corners || []).filter((c) => c.computed).map((c) => [Number(c.x), Number(c.z)]),
+    computedPoints: (result?.corners || []).filter((c) => c.computed).map((c) => [mm(c.x), mm(c.z)]),
     heightSource: result?.heightSource || null,
   });
   if (!room.length) return [];
@@ -167,9 +169,9 @@ export function roomScanToElements(result, { types = [], elements = [], defaultM
         id: newElementId(type),
         type,
         wallId: wall.id,
-        offset: Math.max(0, Number(op.offsetM) || 0),
-        width: Number(op.widthM) || 0,
-        height: Number(op.heightM) || 0,
+        offset: Math.max(0, mm(op.offsetM) || 0),
+        width: mm(op.widthM) || 0,
+        height: mm(op.heightM) || 0,
       };
       const materialId = typeof defaultMaterial === "function" ? defaultMaterial(type) : null;
       return materialId ? { ...opening, materialId } : opening;
