@@ -163,6 +163,17 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
     private static final float MAX_HIDDEN_CORNER_REACH_M = 10f;
     /** A "wall" surface ending this low is probably furniture (a cabinet or a counter). */
     private static final float LOW_SURFACE_TOP_M = 1.3f;
+    /** The floor's extension is only trusted for a ray aimed this far down (sin of ~20 degrees)... */
+    private static final float MIN_EXTENDED_FLOOR_SLOPE = 0.34f;
+    /** ...and this close. */
+    private static final float MAX_EXTENDED_FLOOR_M = 6f;
+
+    private static final String AIM_FLOOR = "floor";
+    private static final String AIM_COUNTER = "counter";
+    private static final String AIM_WALL = "wall";
+    private static final String AIM_LOW_SURFACE = "low_surface";
+    private static final String AIM_SURFACE = "surface";
+    private static final String AIM_EXTENDED = "extended";
 
     private static final int PHASE_CORNERS = 0;
     private static final int PHASE_OPENINGS = 1;
@@ -234,6 +245,8 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
     private volatile float[] proposedCorner;
     /** Floor candidate under the "+" while confirming the floor. */
     private Plane floorCandidate;
+    /** Where a corner would land if the user tapped now (live preview). */
+    private volatile FloorPoint aimPreview;
     /** The wall under the "+" while marking items (-1: none). */
     private volatile int aimedWall = -1;
     /** Live size of the door/window being marked, shown in the status line. */
@@ -893,8 +906,8 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
                 addPointButton.setText(placed == 0 ? "+  Add first corner here" : "+  Add corner " + (placed + 1) + " here");
                 hintView.setText(
                     placed == 0
-                        ? "Step 2 - the walls: aim the + at a corner where two walls meet and tap. If furniture hides "
-                            + "the corner, aim at the same corner line higher up, or use Hidden corner."
+                        ? "Step 2 - the walls: aim the + at a corner where two walls meet and tap. The dot shows where "
+                            + "it will land. In a kitchen, aim where the countertop meets the wall, or use Hidden corner."
                         : "Corner " + placed + " placed. Keep going around the room. Finish walls when done - the "
                             + "outline can stay open - or Close outline first."
                 );
@@ -1074,7 +1087,11 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
             } else {
                 text = "No wall surface under the + yet  –  move slowly along the wall, or tap two points on it.";
             }
-        } else if (!planeDetected) {
+        } else if (current == PHASE_CORNERS && floorConfirmed && hiddenStep == 0 && !closedOutline) {
+            double area = currentFloorArea();
+            String areaText = area > 0.05 ? String.format(Locale.US, "  –  %.2f m²", area) : "";
+            text = "Floor ✓  –  " + corners.size() + " corner(s)" + areaText + "\n+ on: " + describeAim(aimPreview);
+        } else if (!planeDetected && !floorConfirmed) {
             text = "Tracking ✓  –  looking for the floor. Move the phone slowly over the floor.";
         } else if (liveSize != null) {
             text = "Measuring:  " + liveSize;
@@ -1361,7 +1378,13 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
             }
             hoverPlane = null;
             hoverWall = null;
-            return hiddenStep == 0 && !closedOutline && resolveFloorPoint(frame, centreX, centreY, scratchPoint) != null;
+            if (hiddenStep != 0 || closedOutline) {
+                aimPreview = null;
+                return false;
+            }
+            FloorPoint preview = resolveFloorPoint(frame, centreX, centreY, new float[3]);
+            aimPreview = preview;
+            return preview != null;
         }
 
         // Marking items: the wall under the "+" is the selected wall, and a
@@ -1454,7 +1477,35 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
         }
         FloorPoint point = resolveFloorPoint(frame, screenX, screenY, scratchPoint);
         if (point == null) {
-            toast("Nothing to measure under the + yet. Sweep the phone slowly (tile joints help), then aim again.");
+            toast("Nothing to measure under the + . Aim at the floor, a wall, or where the counter meets the wall - or use Hidden corner.");
+            return;
+        }
+        if (AIM_LOW_SURFACE.equals(point.kind)) {
+            // Spec section 7: a cabinet front is not the wall behind it.
+            float x = point.x;
+            float z = point.z;
+            runOnUiThread(() -> {
+                if (isFinishing()) {
+                    return;
+                }
+                new AlertDialog.Builder(this)
+                    .setTitle("A cabinet front?")
+                    .setMessage(
+                        "The + is on a surface that ends low - probably a cabinet or counter front, not the wall. "
+                            + "The room would be measured to the front of the furniture. To measure the wall behind it, "
+                            + "aim where the countertop meets the wall, or use Hidden corner."
+                    )
+                    .setPositiveButton("Use Hidden corner", (dialog, which) -> surfaceView.queueEvent(() -> {
+                        fallbackWallPoints.clear();
+                        hiddenWall1 = null;
+                        hiddenWall2 = null;
+                        hiddenStep = 1;
+                        runOnUiThread(this::updateControls);
+                    }))
+                    .setNeutralButton("Add anyway", (dialog, which) -> surfaceView.queueEvent(() -> addCornerAt(x, z)))
+                    .setNegativeButton("Cancel", null)
+                    .show();
+            });
             return;
         }
 
@@ -1476,6 +1527,23 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
         }
         corners.add(new PlacedCorner(anchor, point.extrapolated));
         cornerCount.set(corners.size());
+        runOnUiThread(this::updateControls);
+    }
+
+    /** A corner at a floor position the user chose to keep (e.g. "Add anyway"). */
+    private void addCornerAt(float x, float z) {
+        Session currentSession = session;
+        if (currentSession == null || corners.size() >= MAX_CORNERS) {
+            return;
+        }
+        float floorY = lockedFloorY != null ? lockedFloorY : floorPoint[1];
+        try {
+            corners.add(new PlacedCorner(currentSession.createAnchor(Pose.makeTranslation(x, floorY, z)), false));
+            cornerCount.set(corners.size());
+        } catch (Exception e) {
+            Log.w(TAG, "Could not anchor corner", e);
+            toast("Lost tracking for a moment. Try that corner again.");
+        }
         runOnUiThread(this::updateControls);
     }
 
@@ -1736,6 +1804,10 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
         }
         float floorY = lockedFloorY != null ? lockedFloorY : floorPoint[1];
 
+        // The first real surface the "+" is on, dropped straight down to the
+        // floor. A corner is a vertical line, so its foot on the floor is the
+        // same wherever along that line the user aims: at the floor, on the
+        // wall, or where the countertop meets the wall.
         for (HitResult hit : frame.hitTest(screenX, screenY)) {
             if (hit.getDistance() <= 0f || hit.getDistance() > MAX_CORNER_DISTANCE_M) {
                 continue;
@@ -1743,6 +1815,9 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
             Pose pose = hit.getHitPose();
             Trackable trackable = hit.getTrackable();
             float aboveFloor = pose.ty() - floorY;
+            if (aboveFloor < -FLOOR_TOLERANCE_M) {
+                continue;
+            }
 
             if (trackable instanceof Plane) {
                 Plane plane = (Plane) trackable;
@@ -1751,34 +1826,67 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
                 }
                 if (plane.getType() == Plane.Type.HORIZONTAL_UPWARD_FACING) {
                     if (Math.abs(aboveFloor) <= FLOOR_TOLERANCE_M) {
-                        return new FloorPoint(pose.tx(), floorY, pose.tz(), hit, false);
+                        return new FloorPoint(pose.tx(), floorY, pose.tz(), hit, false, AIM_FLOOR, pose.ty());
                     }
-                    continue; // a counter or table: look past it
+                    // A countertop or a table. Aimed where it meets the wall,
+                    // it gives the wall's exact position (spec section 5:
+                    // "photograph the wall junction above it").
+                    return new FloorPoint(pose.tx(), floorY, pose.tz(), null, false, AIM_COUNTER, pose.ty());
                 }
                 if (plane.getType() == Plane.Type.VERTICAL) {
-                    return new FloorPoint(pose.tx(), floorY, pose.tz(), null, false);
+                    float top = planeTop(plane) - floorY;
+                    String kind = top < LOW_SURFACE_TOP_M ? AIM_LOW_SURFACE : AIM_WALL;
+                    return new FloorPoint(pose.tx(), floorY, pose.tz(), null, false, kind, pose.ty());
                 }
                 continue; // a ceiling
             }
 
-            // A depth or feature point on the floor, or on a wall above it.
-            if ((trackable instanceof DepthPoint || trackable instanceof Point) && aboveFloor >= -FLOOR_TOLERANCE_M) {
-                return new FloorPoint(pose.tx(), floorY, pose.tz(), null, false);
+            if (trackable instanceof DepthPoint || trackable instanceof Point) {
+                String kind = Math.abs(aboveFloor) <= FLOOR_TOLERANCE_M ? AIM_FLOOR : AIM_SURFACE;
+                return new FloorPoint(pose.tx(), floorY, pose.tz(), null, false, kind, pose.ty());
             }
         }
 
+        // Nothing detected under the "+": the floor's extension, but only for
+        // a ray aimed clearly down and not far away. A flat ray over a counter
+        // meets the floor behind or under the cabinets - a wrong guess, so it
+        // is refused instead.
         int width = displayRotationHelper.getViewportWidth();
         int height = displayRotationHelper.getViewportHeight();
         if (!RoomGeometry.screenPointToRay(viewProjection, screenX, screenY, width, height, rayOrigin, rayDirection)) {
             return null;
         }
+        if (rayDirection[1] > -MIN_EXTENDED_FLOOR_SLOPE) {
+            return null;
+        }
         float[] planePoint = new float[] { floorPoint[0], floorY, floorPoint[2] };
         float t = RoomGeometry.rayPlaneDistance(rayOrigin, rayDirection, planePoint, floorNormal);
-        if (t <= 0f || t > MAX_CORNER_DISTANCE_M) {
+        if (t <= 0f || t > MAX_EXTENDED_FLOOR_M) {
             return null;
         }
         RoomGeometry.pointOnRay(rayOrigin, rayDirection, t, out);
-        return new FloorPoint(out[0], floorY, out[2], null, true);
+        return new FloorPoint(out[0], floorY, out[2], null, true, AIM_EXTENDED, floorY);
+    }
+
+    /** What the "+" is on, in words, for the status line. */
+    private static String describeAim(FloorPoint point) {
+        if (point == null) {
+            return "nothing to measure - aim at the floor, a wall, or where the counter meets the wall";
+        }
+        switch (point.kind) {
+            case AIM_FLOOR:
+                return "the floor";
+            case AIM_COUNTER:
+                return "a counter/table - dropped to the floor";
+            case AIM_WALL:
+                return "a wall - dropped to the floor";
+            case AIM_LOW_SURFACE:
+                return "a LOW surface - a cabinet front? (not the wall)";
+            case AIM_EXTENDED:
+                return "the floor (estimated beyond what is detected)";
+            default:
+                return "a surface - dropped to the floor";
+        }
     }
 
     // ---- Openings ----------------------------------------------------------
@@ -2132,6 +2240,25 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
         }
 
         float base = lockedFloorY != null ? lockedFloorY : 0f;
+
+        // Where the next corner would land: a dot on the floor, a line down
+        // from what the "+" is on, and a line from the last corner.
+        FloorPoint preview = aimPreview;
+        if (preview != null && phase.get() == PHASE_CORNERS && hiddenStep == 0 && !closedOutline) {
+            boolean low = AIM_LOW_SURFACE.equals(preview.kind);
+            float r = low ? 1f : 0.2f;
+            float g = low ? 0.45f : 0.9f;
+            float b = low ? 0.1f : 1f;
+            lineRenderer.draw(viewProjection, new float[] { preview.x, base, preview.z }, 1, GLES20.GL_POINTS, r, g, b, 1f, 1f, 26f);
+            if (preview.aimY - base > 0.05f) {
+                lineRenderer.draw(viewProjection, new float[] { preview.x, preview.aimY, preview.z, preview.x, base, preview.z }, 2, GLES20.GL_LINES, r, g, b, 1f, 4f, 6f);
+            }
+            if (n >= 1) {
+                Pose last = corners.get(n - 1).anchor.getPose();
+                lineRenderer.draw(viewProjection, new float[] { last.tx(), last.ty(), last.tz(), preview.x, base, preview.z }, 2, GLES20.GL_LINES, 1f, 1f, 1f, 0.6f, 3f, 6f);
+            }
+        }
+
         for (PlacedCorner corner : corners) {
             if (corner.computed) {
                 Pose pose = corner.anchor.getPose();
@@ -2464,13 +2591,23 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
         final HitResult hit;
         /** True when no surface was hit and the floor's infinite plane was used. */
         final boolean extrapolated;
+        /** What the "+" was on: one of the AIM_* values. */
+        final String kind;
+        /** Height of the aimed point itself, before it was dropped to the floor. */
+        final float aimY;
 
         FloorPoint(float x, float y, float z, HitResult hit, boolean extrapolated) {
+            this(x, y, z, hit, extrapolated, extrapolated ? AIM_EXTENDED : AIM_FLOOR, y);
+        }
+
+        FloorPoint(float x, float y, float z, HitResult hit, boolean extrapolated, String kind, float aimY) {
             this.x = x;
             this.y = y;
             this.z = z;
             this.hit = hit;
             this.extrapolated = extrapolated;
+            this.kind = kind;
+            this.aimY = aimY;
         }
     }
 
