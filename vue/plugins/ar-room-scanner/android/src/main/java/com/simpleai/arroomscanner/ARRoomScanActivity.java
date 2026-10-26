@@ -154,7 +154,7 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
     private static final float FLOOR_TOLERANCE_M = 0.15f;
     /** Smaller horizontal patches are ignored when choosing the floor. */
     private static final float MIN_FLOOR_AREA_M2 = 0.1f;
-    /** A lower horizontal plane this far below the current one replaces it (a counter is not the floor). */
+    /** A floor candidate this far above another horizontal surface is probably a counter or a table. */
     private static final float FLOOR_SWITCH_DROP_M = 0.3f;
     private static final long TRACKING_TIMEOUT_MS = 40_000L;
     /** A wall surface must stay under the "+" this long before it can be confirmed. */
@@ -245,6 +245,10 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
     private volatile float[] proposedCorner;
     /** Floor candidate under the "+" while confirming the floor. */
     private Plane floorCandidate;
+    /** Where the "+" meets the floor candidate (drawn as a green dot), or null. */
+    private volatile float[] floorAim;
+    /** The candidate sits clearly above another surface: probably a table or a counter. */
+    private volatile boolean floorCandidateHigh;
     /** Where a corner would land if the user tapped now (live preview). */
     private volatile FloorPoint aimPreview;
     /** The wall under the "+" while marking items (-1: none). */
@@ -1084,9 +1088,13 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
         if (trackingState != TrackingState.TRACKING) {
             text = describeTrackingProblem(failureReason);
         } else if (current == PHASE_FLOOR) {
-            text = centreHit
-                ? "Tracking ✓  –  floor candidate shown in green. If it is the floor, press Confirm floor."
-                : "Tracking ✓  –  looking for the floor. Move slowly over an open part of the floor.";
+            if (!centreHit) {
+                text = "No floor under the + yet. Aim the + at the floor and move the phone slowly – a GREEN outline appears on the floor.";
+            } else if (floorCandidateHigh) {
+                text = "The ORANGE surface is higher than another one found – probably a table or a counter, not the floor. Aim lower.";
+            } else {
+                text = "The GREEN outline and dot are the floor under the +. If they lie on the floor, press Confirm floor.";
+            }
         } else if (current == PHASE_CORNERS && (hiddenStep == 1 || hiddenStep == 2)) {
             if (centreHit) {
                 text = "Wall surface marked in yellow  –  press Confirm wall " + hiddenStep + ".";
@@ -1215,7 +1223,7 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
     private void refreshFloorPlane(Session currentSession) {
         Plane candidate;
         if (!floorConfirmed) {
-            candidate = floorCandidate != null ? followMerges(floorCandidate) : findFloorPlane(currentSession);
+            candidate = floorCandidate != null ? followMerges(floorCandidate) : null;
         } else {
             candidate = followMerges(floorPlane);
             if (candidate == null || candidate.getTrackingState() != TrackingState.TRACKING) {
@@ -1303,6 +1311,7 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
     }
 
     private long lastPlaneLogAt;
+    private long lastFloorAimLogAt;
 
     /** Every 2 s in the log: what ARCore has found - the first thing to look at when the floor is not found. */
     private void logPlanes(Session currentSession) {
@@ -1394,21 +1403,34 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
         return best;
     }
 
-    /** The floor candidate: the horizontal plane under the "+", otherwise the lowest. */
+    /**
+     * The floor candidate: only the horizontal surface under the "+". A plane
+     * elsewhere (or off screen) is never offered - the client could not tell
+     * which outline the app meant. It is flagged when a clearly lower surface
+     * exists: then it is probably a table or a counter.
+     */
     private Plane pickFloorCandidate(Frame frame, float screenX, float screenY) {
         for (HitResult hit : frame.hitTest(screenX, screenY)) {
             if (!(hit.getTrackable() instanceof Plane)) {
                 continue;
             }
             Plane plane = (Plane) hit.getTrackable();
+            // In the plane's detected rectangle, not only its exact polygon:
+            // on white glossy tiles the polygon is ragged and full of gaps.
             if (plane.getType() == Plane.Type.HORIZONTAL_UPWARD_FACING
                 && plane.getTrackingState() == TrackingState.TRACKING
-                && plane.isPoseInPolygon(hit.getHitPose())) {
+                && (plane.isPoseInPolygon(hit.getHitPose()) || plane.isPoseInExtents(hit.getHitPose()))) {
+                Pose pose = hit.getHitPose();
+                floorAim = new float[] { pose.tx(), pose.ty(), pose.tz() };
+                Plane lowest = session == null ? null : findFloorPlane(session);
+                floorCandidateHigh = lowest != null
+                    && plane.getCenterPose().ty() - lowest.getCenterPose().ty() > FLOOR_SWITCH_DROP_M;
                 return followMerges(plane);
             }
         }
-        Session currentSession = session;
-        return currentSession == null ? null : findFloorPlane(currentSession);
+        floorAim = null;
+        floorCandidateHigh = false;
+        return null;
     }
 
     /** "Confirm floor" (spec section 3): the measurement base, chosen by the user. */
@@ -1472,6 +1494,11 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
         }
         if (phase.get() == PHASE_FLOOR) {
             floorCandidate = pickFloorCandidate(frame, centreX, centreY);
+            long now = System.currentTimeMillis();
+            if (floorCandidate == null && now - lastFloorAimLogAt > 2000L) {
+                lastFloorAimLogAt = now;
+                logRefusedAim(frame, centreX, centreY);
+            }
             return floorCandidate != null;
         }
         if (!planeDetected && lockedFloorY == null) {
@@ -2224,6 +2251,10 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
 
     private void drawDetectedPlanes(Session currentSession) {
         Collection<Plane> planes = currentSession.getAllTrackables(Plane.class);
+        // Choosing the floor: the candidate under the "+" in green, other
+        // horizontal surfaces faint (so the user sees where to aim), and no
+        // walls, chairs or doors at all.
+        boolean choosingFloor = phase.get() == PHASE_FLOOR;
         int drawn = 0;
         for (Plane plane : planes) {
             if (drawn >= 10) {
@@ -2231,6 +2262,9 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
             }
             if (plane.getTrackingState() != TrackingState.TRACKING || plane.getSubsumedBy() != null) {
                 continue;
+            }
+            if (choosingFloor && plane != floorPlane && plane.getType() != Plane.Type.HORIZONTAL_UPWARD_FACING) {
+                continue; // walls, doors, chair backs: never the floor, only confusing here
             }
             FloatBuffer polygon = plane.getPolygon();
             int vertexCount = polygon.limit() / 2;
@@ -2257,7 +2291,12 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
             }
             if (plane == floorPlane) {
                 // Green: the on-screen instructions call the floor "the green outline".
-                lineRenderer.draw(viewProjection, vertexScratch, vertexCount, GLES20.GL_LINE_LOOP, 0.2f, 0.95f, 0.35f, 0.95f, 5f, 6f);
+                if (choosingFloor && floorCandidateHigh) {
+                    // Orange: probably a table or a counter (the status line says so).
+                    lineRenderer.draw(viewProjection, vertexScratch, vertexCount, GLES20.GL_LINE_LOOP, 1f, 0.55f, 0.1f, 0.95f, 5f, 6f);
+                } else {
+                    lineRenderer.draw(viewProjection, vertexScratch, vertexCount, GLES20.GL_LINE_LOOP, 0.2f, 0.95f, 0.35f, 0.95f, 5f, 6f);
+                }
                 drawn++;
                 continue;
             }
@@ -2274,6 +2313,13 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
                 6f
             );
             drawn++;
+        }
+        float[] aim = floorAim;
+        if (choosingFloor && aim != null && floorPlane != null) {
+            float r = floorCandidateHigh ? 1f : 0.2f;
+            float g = floorCandidateHigh ? 0.55f : 0.95f;
+            float b = floorCandidateHigh ? 0.1f : 0.35f;
+            lineRenderer.draw(viewProjection, aim, 1, GLES20.GL_POINTS, r, g, b, 1f, 1f, 30f);
         }
     }
 
