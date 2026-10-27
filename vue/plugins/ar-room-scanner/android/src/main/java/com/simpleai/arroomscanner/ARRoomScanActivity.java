@@ -800,8 +800,11 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
                     + ". Add the missing corners, or Undo the last one.";
             }
         }
-        if (RoomGeometry.area(xs, zs, n) < 0.05) {
-            return "Closed like this, the outline has no area - the corners are in a line. Add corners around the room first.";
+        double area = RoomGeometry.area(xs, zs, n);
+        if (area < 0.05) {
+            return String.format(Locale.US,
+                "Closed like this, the room would be only %.2f m² - the corners are too close together or in a line. Add corners around the room first.",
+                area);
         }
         return null;
     }
@@ -1180,11 +1183,16 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
                 text = "No wall surface under the + yet  –  move slowly along the wall, or tap two points on it.";
             }
         } else if (current == PHASE_CORNERS && floorConfirmed && hiddenStep == 0 && !closedOutline) {
-            double area = currentFloorArea();
-            String areaText = area > 0.05 ? String.format(Locale.US, "  –  %.2f m²", area) : "";
+            // No area while the outline is open: it would count a closing wall
+            // that does not exist, and shrink or grow as corners are added.
             // The phone's height above the floor, so the user can see the floor is right.
             String height = lockedFloorY != null ? String.format(Locale.US, " (%.2f m below the phone)", cameraY - lockedFloorY) : "";
-            text = "Floor ✓" + height + "  –  " + corners.size() + " corner(s)" + areaText + "\n+ on: " + describeAim(aimPreview);
+            if (floorHeightImplausible()) {
+                // Never a ✓ on a floor that cannot be right: corners would land in the wrong place.
+                text = "Floor ✗" + height + "  –  AR is losing its position. Hold still, then point the phone at the floor.";
+            } else {
+                text = "Floor ✓" + height + "  –  " + corners.size() + " corner(s)" + "\n+ on: " + describeAim(aimPreview);
+            }
         } else if (!planeDetected && !floorConfirmed) {
             text = "Tracking ✓  –  looking for the floor. Move the phone slowly over the floor.";
         } else if (liveSize != null) {
@@ -1335,8 +1343,7 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
         // A floor that is still "tracked" but at an impossible height under
         // the phone is lost too: AR has drifted (seen: the phone 18 m "below"
         // the floor while ARCore still reported tracking).
-        boolean implausible = floorConfirmed && lockedFloorY != null
-            && (cameraY - lockedFloorY < 0.15f || cameraY - lockedFloorY > 3.0f);
+        boolean implausible = floorHeightImplausible();
         if (!floorConfirmed || (floorPlane != null && !implausible)) {
             floorLostSince = 0;
             floorLostReported = false;
@@ -1389,6 +1396,13 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
                     + "If it does not recover, press Undo to remove the corners and measure the walls again."
             );
         }
+    }
+
+    /** The confirmed floor is at a height no hand-held phone can be above: AR has drifted. */
+    private boolean floorHeightImplausible() {
+        Float floorY = lockedFloorY;
+        return floorConfirmed && floorY != null
+            && (cameraY - floorY < 0.15f || cameraY - floorY > 3.0f);
     }
 
     private long lastPlaneLogAt;
@@ -1751,6 +1765,10 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
     private void handleCornerTap(Frame frame, float screenX, float screenY) {
         if (corners.size() >= MAX_CORNERS) {
             toast("That is as many corners as the scanner handles.");
+            return;
+        }
+        if (floorHeightImplausible()) {
+            toast("Not placed - AR is losing its position, so this corner would be wrong. Hold still, then point the phone at the floor.");
             return;
         }
         FloorPoint point = resolveFloorPoint(frame, screenX, screenY, scratchPoint);
@@ -2460,6 +2478,15 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
             if (choosingFloor && !isFloor && plane.getType() != Plane.Type.HORIZONTAL_UPWARD_FACING) {
                 continue; // walls, doors, chair backs: never the floor, only confusing here
             }
+            Float floorY = lockedFloorY;
+            if (!choosingFloor && !isFloor && !isHover && floorY != null
+                && plane.getType() == Plane.Type.HORIZONTAL_UPWARD_FACING
+                && plane.getCenterPose().ty() < floorY + FLOOR_TOLERANCE_M) {
+                // More pieces of the same floor, or "floors" under it that AR
+                // made up while drifting: outlines that look like rooms but are not.
+                // Tables and counters (above the floor) stay.
+                continue;
+            }
             FloatBuffer polygon = plane.getPolygon();
             int vertexCount = polygon.limit() / 2;
             if (vertexCount < 3) {
@@ -2488,8 +2515,12 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
                 if (choosingFloor && floorCandidateHigh) {
                     // Orange: probably a table or a counter (the status line says so).
                     lineRenderer.draw(viewProjection, vertexScratch, vertexCount, GLES20.GL_LINE_LOOP, 1f, 0.55f, 0.1f, 0.95f, 5f, 6f);
-                } else {
+                } else if (choosingFloor) {
                     lineRenderer.draw(viewProjection, vertexScratch, vertexCount, GLES20.GL_LINE_LOOP, 0.2f, 0.95f, 0.35f, 0.95f, 5f, 6f);
+                } else {
+                    // Confirmed: faint. It is only the part of the floor AR has
+                    // seen, not the room - the room is the corners.
+                    lineRenderer.draw(viewProjection, vertexScratch, vertexCount, GLES20.GL_LINE_LOOP, 0.2f, 0.95f, 0.35f, 0.3f, 2f, 6f);
                 }
                 drawn++;
                 continue;
@@ -2545,9 +2576,9 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
                 vertexScratch,
                 n,
                 GLES20.GL_LINE_STRIP,
-                0.15f,
                 1f,
-                0.45f,
+                1f,
+                1f,
                 1f,
                 8f,
                 6f
