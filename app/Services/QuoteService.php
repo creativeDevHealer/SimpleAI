@@ -515,6 +515,10 @@ class QuoteService
                 if (in_array($el['meta']['height_source'] ?? null, ['default', 'entered', 'measured'], true)) {
                     $meta['height_source'] = $el['meta']['height_source'];
                 }
+                // Height above the floor of a window sill, door or outlet, as measured by AR.
+                if (isset($el['meta']['elevation_m']) && is_numeric($el['meta']['elevation_m'])) {
+                    $meta['elevation_m'] = round(max(0.0, min(10.0, (float) $el['meta']['elevation_m'])), 3);
+                }
                 if (isset($el['meta']['computed_points']) && is_array($el['meta']['computed_points'])) {
                     $computed = [];
                     foreach (array_slice($el['meta']['computed_points'], 0, 40) as $p) {

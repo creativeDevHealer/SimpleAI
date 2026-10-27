@@ -146,3 +146,23 @@ test("the scan record says whether the outline was closed and that the height is
   assert.equal(meta.height_source, "default");
   assert.equal(roomScanMeta({ corners: [], heightSource: "entered" }).height_source, "entered");
 });
+
+test("window sill and outlet heights measured in AR are kept on the drawing", () => {
+  const types = ["room", "wall", "floor", "ceiling", "door", "window", "electrical"].map((code) => ({ code, is_active: true }));
+  const elements = roomScanToElements(
+    {
+      corners: [{ x: 0, z: 0 }, { x: 4, z: 0 }, { x: 4, z: 3 }, { x: 0, z: 3 }],
+      wallHeightM: 2.8,
+      closed: true,
+      openings: [
+        { wallIndex: 0, offsetM: 1, widthM: 1.2, heightM: 1.1, bottomM: 0.9000001, type: "window" },
+        { wallIndex: 1, offsetM: 0.5, widthM: 0.8, heightM: 2.0, type: "door" },
+      ],
+      points: [{ wallIndex: 2, offsetM: 1, heightM: 0.3, type: "outlet" }],
+    },
+    { types },
+  );
+  assert.deepEqual(elements.find((e) => e.type === "window").meta, { elevation_m: 0.9 });
+  assert.equal(elements.find((e) => e.type === "door").meta, undefined, "no height measured: nothing invented");
+  assert.deepEqual(elements.find((e) => e.type === "electrical").meta, { elevation_m: 0.3 });
+});

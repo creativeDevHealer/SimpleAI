@@ -160,7 +160,7 @@ import { useSnackbar } from '@/composables/useSnackbar'
 import { useOnline } from '@/composables/useOnline'
 import { useSpeechToText } from '@/composables/useSpeechToText'
 import { QuoteApi } from '@/services/QuoteService'
-import { cancelRoomScan, checkRoomScanSupport, roomScanMeta, roomScanToElements, scanRoom, squareRoomScan } from '@/utils/arScanner'
+import { cancelRoomScan, checkRoomScanSupport, forgetPendingScan, rememberScanFor, roomScanMeta, roomScanToElements, scanRoom, squareRoomScan, takeRestoredScan } from '@/utils/arScanner'
 import { extractVideoFrames, pickFile, takePhoto } from '@/utils/mediaCapture'
 import QuoteBottomNav from '@/components/quotes/QuoteBottomNav.vue'
 
@@ -321,37 +321,9 @@ async function scanRoomWithAR() {
         return false
     }
     arBusy.value = true
+    rememberScanFor(uuid.value)
     try {
-        // Hand-tapped corners are never exact: square the room up when it is
-        // a right-angled room, so the drawing is not crooked.
-        const result = squareRoomScan(await scanRoom({ wallHeightM: AR_DEFAULT_ROOM_HEIGHT_M }))
-
-        const drawing = store.drawing || { version: 1, unitSystem: store.unitSystem, elements: [], notes: [], meta: {} }
-        const added = roomScanToElements(result, {
-            types: store.elementTypes,
-            elements: drawing.elements || [],
-            defaultMaterial: (code) => store.materialsByType[code]?.[0]?.id ?? null,
-            labels: {
-                room: t('quotes.drawing.roomDefault'),
-                wall: t('quotes.drawing.wallDefault'),
-                floor: t('quotes.drawing.floorDefault'),
-                ceiling: t('quotes.drawing.ceilingDefault'),
-                outlet: t('quotes.scan.arOutlet'),
-                switch: t('quotes.scan.arSwitch'),
-            },
-        })
-        if (!added.length) throw new Error(t('quotes.scan.arNoRoom'))
-
-        store.setDrawing({
-            ...drawing,
-            elements: [...(drawing.elements || []), ...added],
-            meta: { ...(drawing.meta || {}), ar_scans: [...(drawing.meta?.ar_scans || []), roomScanMeta(result)] },
-        })
-        await store.saveDrawingNow()
-
-        const openings = (result.openings || []).length
-        const points = (result.points || []).length
-        showSnackbar(t('quotes.scan.arScanned', { corners: result.corners.length, openings, points }), 'success')
+        await applyScanResult(await scanRoom({ wallHeightM: AR_DEFAULT_ROOM_HEIGHT_M }))
         return true
     } catch (e) {
         // Closing the scan is a choice, not a failure.
@@ -363,8 +335,42 @@ async function scanRoomWithAR() {
         reportArFailure(e)
         return false
     } finally {
+        forgetPendingScan()
         arBusy.value = false
     }
+}
+
+/** A finished scan into the drawing: walls, floor, doors, windows and outlets. */
+async function applyScanResult(scan) {
+    // Squared up only when the user asked for it in the scan.
+    const result = squareRoomScan(scan)
+
+    const drawing = store.drawing || { version: 1, unitSystem: store.unitSystem, elements: [], notes: [], meta: {} }
+    const added = roomScanToElements(result, {
+        types: store.elementTypes,
+        elements: drawing.elements || [],
+        defaultMaterial: (code) => store.materialsByType[code]?.[0]?.id ?? null,
+        labels: {
+            room: t('quotes.drawing.roomDefault'),
+            wall: t('quotes.drawing.wallDefault'),
+            floor: t('quotes.drawing.floorDefault'),
+            ceiling: t('quotes.drawing.ceilingDefault'),
+            outlet: t('quotes.scan.arOutlet'),
+            switch: t('quotes.scan.arSwitch'),
+        },
+    })
+    if (!added.length) throw new Error(t('quotes.scan.arNoRoom'))
+
+    store.setDrawing({
+        ...drawing,
+        elements: [...(drawing.elements || []), ...added],
+        meta: { ...(drawing.meta || {}), ar_scans: [...(drawing.meta?.ar_scans || []), roomScanMeta(result)] },
+    })
+    await store.saveDrawingNow()
+
+    const openings = (result.openings || []).length
+    const points = (result.points || []).length
+    showSnackbar(t('quotes.scan.arScanned', { corners: result.corners.length, openings, points }), 'success')
 }
 
 /** The plugin rejects with a code; turn the ones a user can act on into words. */
@@ -463,6 +469,16 @@ onMounted(async () => {
     }
     spaceMode.value = store.drawing?.meta?.space_mode || 'room'
     if (scanImages.value.length) step.value = 'capture'
+    // A room saved in AR while Android had closed the app: apply it now.
+    const restored = takeRestoredScan(uuid.value)
+    if (restored) {
+        try {
+            await applyScanResult(restored)
+            step.value = 'capture'
+        } catch (e) {
+            showSnackbar(arErrorMessage(e), 'error')
+        }
+    }
     arSupport.value = await checkRoomScanSupport()
 })
 onBeforeUnmount(() => {

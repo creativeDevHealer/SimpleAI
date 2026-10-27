@@ -59,6 +59,7 @@ import { useAuthStore } from '@/stores/auth';
 import { useReportStore } from '@/stores/report';
 import { useSyncStatus } from '@/composables/useSyncStatus';
 import { useSocketEvents } from '@/composables/useSocketEvents';
+import { listenForRestoredScan } from '@/utils/arScanner';
 
 import GlobalSnackbar from './components/common/GlobalSnackbar.vue'
 import SyncOverlay from './components/common/SyncOverlay.vue'
@@ -217,6 +218,12 @@ onMounted(async () => {
   // ניקוי ה-event listener
   onBeforeUnmount(() => {
     window.removeEventListener('auth:initial-sync-needed', handleInitialSync);
+  });
+
+  // An AR room scan saved while Android had closed the app behind the AR
+  // screen: open that quote's scan screen, which applies it.
+  listenForRestoredScan((quoteId) => {
+    router.push(`/quotes/${quoteId}/scan`);
   });
 
   App.addListener('appUrlOpen', async (data) => {

@@ -107,6 +107,8 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
     static final String EXTRA_OUT_OPENING_WIDTH = "out_openingWidth";
     static final String EXTRA_OUT_OPENING_HEIGHT = "out_openingHeight";
     static final String EXTRA_OUT_OPENING_TYPE = "out_openingType";
+    /** Height of the opening's bottom edge above the floor (a window sill; 0 for a door). */
+    static final String EXTRA_OUT_OPENING_BOTTOM = "out_openingBottom";
     // Electrical points (outlets, switches) marked on a wall.
     static final String EXTRA_OUT_POINT_WALL = "out_pointWall";
     static final String EXTRA_OUT_POINT_OFFSET = "out_pointOffset";
@@ -153,6 +155,9 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
     private static final int MAX_CORNERS = 24;
     /** A hit this close to the floor height counts as on the floor. */
     private static final float FLOOR_TOLERANCE_M = 0.15f;
+    /** How far below a hand-held phone the floor can plausibly be. */
+    private static final float MIN_FLOOR_BELOW_PHONE_M = 0.4f;
+    private static final float MAX_FLOOR_BELOW_PHONE_M = 2.3f;
     /** Smaller horizontal patches are ignored when choosing the floor. */
     private static final float MIN_FLOOR_AREA_M2 = 0.1f;
     /** A floor candidate this far above another horizontal surface is probably a counter or a table. */
@@ -287,6 +292,10 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
 
     private Plane floorPlane;
     private Float lockedFloorY;
+    /** The phone's height in the AR world, updated every tracked frame. */
+    private volatile float cameraY;
+    private float cameraX;
+    private float cameraZ;
     /** When the confirmed floor stopped being tracked (0 = it is tracked). */
     private long floorLostSince;
     private boolean floorLostReported;
@@ -1075,6 +1084,12 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
                 everTracked = true;
             }
 
+            if (trackingState == TrackingState.TRACKING) {
+                Pose cameraPose = camera.getPose();
+                cameraX = cameraPose.tx();
+                cameraY = cameraPose.ty();
+                cameraZ = cameraPose.tz();
+            }
             refreshFloorPlane(currentSession);
             if (trackingState == TrackingState.TRACKING) {
                 checkFloorLost();
@@ -1167,7 +1182,9 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
         } else if (current == PHASE_CORNERS && floorConfirmed && hiddenStep == 0 && !closedOutline) {
             double area = currentFloorArea();
             String areaText = area > 0.05 ? String.format(Locale.US, "  –  %.2f m²", area) : "";
-            text = "Floor ✓  –  " + corners.size() + " corner(s)" + areaText + "\n+ on: " + describeAim(aimPreview);
+            // The phone's height above the floor, so the user can see the floor is right.
+            String height = lockedFloorY != null ? String.format(Locale.US, " (%.2f m below the phone)", cameraY - lockedFloorY) : "";
+            text = "Floor ✓" + height + "  –  " + corners.size() + " corner(s)" + areaText + "\n+ on: " + describeAim(aimPreview);
         } else if (!planeDetected && !floorConfirmed) {
             text = "Tracking ✓  –  looking for the floor. Move the phone slowly over the floor.";
         } else if (liveSize != null) {
@@ -1315,7 +1332,12 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
      * otherwise say what happened and how to get out of it.
      */
     private void checkFloorLost() {
-        if (!floorConfirmed || floorPlane != null) {
+        // A floor that is still "tracked" but at an impossible height under
+        // the phone is lost too: AR has drifted (seen: the phone 18 m "below"
+        // the floor while ARCore still reported tracking).
+        boolean implausible = floorConfirmed && lockedFloorY != null
+            && (cameraY - lockedFloorY < 0.15f || cameraY - lockedFloorY > 3.0f);
+        if (!floorConfirmed || (floorPlane != null && !implausible)) {
             floorLostSince = 0;
             floorLostReported = false;
             return;
@@ -1359,7 +1381,7 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
                 break;
             }
         }
-        if (!cornersTracked) {
+        if (!cornersTracked || implausible) {
             showMessage(
                 "AR lost its position",
                 "AR lost track of the room for a moment, together with the floor and the corners placed so far. "
@@ -1396,6 +1418,7 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
         }
         line.append(" floor=").append(floorPlane == null ? "none" : String.format(Locale.US, "y=%.2f", floorPlane.getCenterPose().ty()));
         line.append(" phase=").append(phase.get()).append(" corners=").append(corners.size());
+        line.append(String.format(Locale.US, " cam=(%.3f,%.3f,%.3f)", cameraX, cameraY, cameraZ));
         Log.d(TAG, line.toString());
     }
 
@@ -1467,17 +1490,22 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
                 continue;
             }
             Pose pose = hit.getHitPose();
-            Pose centre = plane.getCenterPose();
-            float reach = Math.max(plane.getExtentX(), plane.getExtentZ()) / 2f + 1.0f;
-            if (Math.hypot(pose.tx() - centre.tx(), pose.tz() - centre.tz()) <= reach) {
+            if (nearPatch(plane, pose)) {
                 floorAim = new float[] { pose.tx(), pose.ty(), pose.tz() };
-                floorCandidateHigh = looksLikeCounter(frame.getCamera().getPose().ty(), centre.ty());
+                floorCandidateHigh = looksLikeCounter(frame.getCamera().getPose().ty(), plane.getCenterPose().ty());
                 return followMerges(plane);
             }
         }
         floorAim = null;
         floorCandidateHigh = false;
         return null;
+    }
+
+    /** A point on a plane's surface within 1 m of its detected patch (ARCore outlines floors in small patches). */
+    private static boolean nearPatch(Plane plane, Pose pose) {
+        Pose centre = plane.getCenterPose();
+        float reach = Math.max(plane.getExtentX(), plane.getExtentZ()) / 2f + 1.0f;
+        return Math.hypot(pose.tx() - centre.tx(), pose.tz() - centre.tz()) <= reach;
     }
 
     /**
@@ -1515,6 +1543,46 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
         Plane candidate = floorCandidate;
         if (candidate == null) {
             showMessage("No floor yet", "No floor has been found under the + yet. Move the phone slowly over an open part of the floor.");
+            return;
+        }
+        // A phone in hand is roughly 0.4-2.3 m above the floor. Outside that,
+        // the surface is a table/counter (too close) or AR has drifted.
+        float below = cameraY - candidate.getCenterPose().ty();
+        if (below < MIN_FLOOR_BELOW_PHONE_M || below > MAX_FLOOR_BELOW_PHONE_M) {
+            showMessage(
+                "This is not the floor",
+                String.format(Locale.US,
+                    below < MIN_FLOOR_BELOW_PHONE_M
+                        ? "This surface is only %.2f m below the phone - it is a table, a counter or a bed, not the floor. Aim at the floor itself."
+                        : "This surface is %.2f m below the phone - that cannot be the floor; AR has lost its position. Point the phone at the floor and move it slowly until a new green outline appears.",
+                    below)
+            );
+            return;
+        }
+        if (floorCandidateHigh) {
+            // Orange: there is a lower surface - this is probably a counter.
+            float shownBelow = below;
+            runOnUiThread(() -> {
+                if (isFinishing()) {
+                    return;
+                }
+                new AlertDialog.Builder(this)
+                    .setTitle("A table or a counter?")
+                    .setMessage(String.format(Locale.US,
+                        "The orange surface is %.2f m below the phone, and a lower surface was found - it is probably a "
+                            + "table or a counter. All measurements are taken from the floor, so aim at the floor itself.", shownBelow))
+                    .setPositiveButton("Aim at the floor", null)
+                    .setNegativeButton("It is the floor", (dialog, which) -> surfaceView.queueEvent(() -> acceptFloor(candidate)))
+                    .show();
+            });
+            return;
+        }
+        acceptFloor(candidate);
+    }
+
+    /** GL thread: the measurement base, from now on. */
+    private void acceptFloor(Plane candidate) {
+        if (phase.get() != PHASE_FLOOR) {
             return;
         }
         floorPlane = candidate;
@@ -1741,6 +1809,8 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
         }
         corners.add(new PlacedCorner(anchor, point.extrapolated));
         cornerCount.set(corners.size());
+        Log.d(TAG, String.format(Locale.US, "corner %d at x=%.3f z=%.3f on %s (aim y=%.2f, floor y=%.2f)",
+            corners.size(), point.x, point.z, point.kind, point.aimY, point.y));
         runOnUiThread(this::updateControls);
     }
 
@@ -2060,7 +2130,17 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
 
             if (trackable instanceof Plane) {
                 Plane plane = (Plane) trackable;
-                if (plane.getTrackingState() != TrackingState.TRACKING || !plane.isPoseInPolygon(pose)) {
+                if (plane.getTrackingState() != TrackingState.TRACKING) {
+                    continue;
+                }
+                if (!plane.isPoseInPolygon(pose)) {
+                    // Just past the edge of a detected floor patch is still the
+                    // floor - the same rule as when choosing the floor.
+                    boolean floorLevel = plane.getType() == Plane.Type.HORIZONTAL_UPWARD_FACING
+                        && Math.abs(aboveFloor) <= FLOOR_TOLERANCE_M;
+                    if (floorLevel && nearPatch(plane, pose)) {
+                        return new FloorPoint(pose.tx(), floorY, pose.tz(), hit, false, AIM_FLOOR, pose.ty());
+                    }
                     continue;
                 }
                 if (plane.getType() == Plane.Type.HORIZONTAL_UPWARD_FACING) {
@@ -2214,11 +2294,12 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
         // The size comes from the wall's own geometry (the camera ray meets
         // the wall plane, so the viewing angle is accounted for); the user
         // confirms it or corrects it before it is saved.
-        runOnUiThread(() -> confirmOpening(wallIndex, offset, widthM, heightM, lowY, kind));
+        float floorY = lockedFloorY != null ? lockedFloorY : lowY;
+        runOnUiThread(() -> confirmOpening(wallIndex, offset, widthM, heightM, lowY, floorY, kind));
     }
 
     /** "Approve or correct": the measured size, editable, before it is saved. */
-    private void confirmOpening(int wallIndex, float offset, float widthM, float heightM, float lowY, String kind) {
+    private void confirmOpening(int wallIndex, float offset, float widthM, float heightM, float lowY, float floorY, String kind) {
         if (isFinishing()) {
             return;
         }
@@ -2227,6 +2308,9 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
         form.setPadding(dp(20), dp(8), dp(20), 0);
         EditText widthInput = metresField(form, "Width (m)", widthM);
         EditText heightInput = metresField(form, "Height (m)", heightM);
+        // A door starts at the floor; a window's sill height is measured too.
+        float measuredBottom = Math.max(0f, lowY - floorY);
+        EditText bottomInput = metresField(form, "Above the floor (m)", "door".equals(kind) && measuredBottom < 0.15f ? 0f : measuredBottom);
 
         String title = ("door".equals(kind) ? "Door" : "Window") + " on wall " + wallLetter(wallIndex);
         new AlertDialog.Builder(this)
@@ -2240,14 +2324,15 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
                 (dialog, which) -> {
                     float w = parseMetres(widthInput, widthM);
                     float h = parseMetres(heightInput, heightM);
+                    float bottom = Math.max(0f, parseMetres(bottomInput, measuredBottom));
                     if (w < MIN_OPENING_WIDTH_M || w > MAX_OPENING_WIDTH_M || h < MIN_OPENING_HEIGHT_M || h > MAX_OPENING_HEIGHT_M) {
                         Toast.makeText(this, "That size is not a door or window. Mark it again.", Toast.LENGTH_SHORT).show();
                         updateControls();
                         return;
                     }
                     surfaceView.queueEvent(() -> {
-                        float[] rect = buildOpeningRect(wallIndex, offset, offset + w, lowY, lowY + h);
-                        openings.add(new MarkedOpening(wallIndex, offset, w, h, kind, rect));
+                        float[] rect = buildOpeningRect(wallIndex, offset, offset + w, floorY + bottom, floorY + bottom + h);
+                        openings.add(new MarkedOpening(wallIndex, offset, w, h, bottom, kind, rect));
                         markOrder.add('o');
                         openingCount.set(openings.size());
                         pendingOpeningType.set(OPENING_NONE);
@@ -2650,6 +2735,7 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
         outcome.openingOffsets = new float[count];
         outcome.openingWidths = new float[count];
         outcome.openingHeights = new float[count];
+        outcome.openingBottoms = new float[count];
         outcome.openingTypes = new String[count];
         for (int i = 0; i < count; i++) {
             MarkedOpening opening = openings.get(i);
@@ -2657,6 +2743,7 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
             outcome.openingOffsets[i] = opening.offsetM;
             outcome.openingWidths[i] = opening.widthM;
             outcome.openingHeights[i] = opening.heightM;
+            outcome.openingBottoms[i] = opening.bottomM;
             outcome.openingTypes[i] = opening.type;
         }
 
@@ -2816,6 +2903,7 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
         data.putExtra(EXTRA_OUT_OPENING_WIDTH, outcome.openingWidths);
         data.putExtra(EXTRA_OUT_OPENING_HEIGHT, outcome.openingHeights);
         data.putExtra(EXTRA_OUT_OPENING_TYPE, outcome.openingTypes);
+        data.putExtra(EXTRA_OUT_OPENING_BOTTOM, outcome.openingBottoms);
         data.putExtra(EXTRA_OUT_POINT_WALL, outcome.pointWalls);
         data.putExtra(EXTRA_OUT_POINT_OFFSET, outcome.pointOffsets);
         data.putExtra(EXTRA_OUT_POINT_HEIGHT, outcome.pointHeights);
@@ -2938,14 +3026,17 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
         final float offsetM;
         final float widthM;
         final float heightM;
+        /** Bottom edge above the floor. */
+        final float bottomM;
         final String type;
         final float[] rect;
 
-        MarkedOpening(int wallIndex, float offsetM, float widthM, float heightM, String type, float[] rect) {
+        MarkedOpening(int wallIndex, float offsetM, float widthM, float heightM, float bottomM, String type, float[] rect) {
             this.wallIndex = wallIndex;
             this.offsetM = offsetM;
             this.widthM = widthM;
             this.heightM = heightM;
+            this.bottomM = bottomM;
             this.type = type;
             this.rect = rect;
         }
@@ -2962,6 +3053,7 @@ public class ARRoomScanActivity extends AppCompatActivity implements GLSurfaceVi
         float[] openingOffsets = new float[0];
         float[] openingWidths = new float[0];
         float[] openingHeights = new float[0];
+        float[] openingBottoms = new float[0];
         String[] openingTypes = new String[0];
         int[] pointWalls = new int[0];
         float[] pointOffsets = new float[0];

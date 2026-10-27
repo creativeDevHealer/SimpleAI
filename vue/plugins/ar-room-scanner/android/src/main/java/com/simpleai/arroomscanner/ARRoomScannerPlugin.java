@@ -221,6 +221,7 @@ public class ARRoomScannerPlugin extends Plugin implements RoomScanBridge.Progre
         float[] widths = data.getFloatArrayExtra(ARRoomScanActivity.EXTRA_OUT_OPENING_WIDTH);
         float[] heights = data.getFloatArrayExtra(ARRoomScanActivity.EXTRA_OUT_OPENING_HEIGHT);
         String[] types = data.getStringArrayExtra(ARRoomScanActivity.EXTRA_OUT_OPENING_TYPE);
+        float[] bottoms = data.getFloatArrayExtra(ARRoomScanActivity.EXTRA_OUT_OPENING_BOTTOM);
         if (walls != null && offsets != null && widths != null && heights != null && types != null) {
             int count = Math.min(walls.length, Math.min(offsets.length, Math.min(widths.length, Math.min(heights.length, types.length))));
             for (int i = 0; i < count; i++) {
@@ -230,6 +231,9 @@ public class ARRoomScannerPlugin extends Plugin implements RoomScanBridge.Progre
                 opening.put("widthM", (double) widths[i]);
                 opening.put("heightM", (double) heights[i]);
                 opening.put("type", types[i]);
+                if (bottoms != null && i < bottoms.length) {
+                    opening.put("bottomM", (double) bottoms[i]);
+                }
                 openings.put(opening);
             }
         }

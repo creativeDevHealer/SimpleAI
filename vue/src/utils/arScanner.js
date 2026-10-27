@@ -101,6 +101,69 @@ async function runScan(plugin, { wallHeightM, onProgress, onStage, openTimeoutMs
   }
 }
 
+// ---- A scan that outlives the app ------------------------------------------
+//
+// ARCore is memory-hungry: on a low-memory phone Android may close the app
+// behind the AR screen. The room the user saved then comes back through
+// Capacitor's `appRestoredResult` when the app restarts, not to the promise
+// that started the scan. Which quote it belongs to is remembered before the
+// scan starts, and the result is kept until that quote's scan screen applies it.
+
+const PENDING_KEY = "ar_scan_pending";
+const RESTORED_KEY = "ar_scan_restored";
+
+function storage() {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+/** Remember which quote a scan is for, in case the app is closed during it. */
+export function rememberScanFor(quoteId) {
+  storage()?.setItem(PENDING_KEY, JSON.stringify({ quoteId, at: Date.now() }));
+}
+
+export function forgetPendingScan() {
+  storage()?.removeItem(PENDING_KEY);
+}
+
+/**
+ * Call once at app start. When a scan result is restored, it is stored for
+ * its quote and `onRestored(quoteId)` is called so the app can go there.
+ */
+export async function listenForRestoredScan(onRestored) {
+  if (!Capacitor.isNativePlatform()) return;
+  const { App } = await import("@capacitor/app");
+  App.addListener("appRestoredResult", (event) => {
+    if (event?.pluginId !== "ARRoomScanner" || event?.methodName !== "startRoomScan" || !event?.success) return;
+    let pending = null;
+    try {
+      pending = JSON.parse(storage()?.getItem(PENDING_KEY) || "null");
+    } catch {
+      pending = null;
+    }
+    // Only a scan started in the last few hours, for a known quote.
+    if (!pending?.quoteId || Date.now() - pending.at > 6 * 3600 * 1000) return;
+    storage()?.setItem(RESTORED_KEY, JSON.stringify({ quoteId: pending.quoteId, result: event.data }));
+    forgetPendingScan();
+    onRestored?.(pending.quoteId);
+  });
+}
+
+/** The restored scan for this quote, if any - returned once, then forgotten. */
+export function takeRestoredScan(quoteId) {
+  try {
+    const saved = JSON.parse(storage()?.getItem(RESTORED_KEY) || "null");
+    if (!saved || saved.quoteId !== quoteId || !saved.result) return null;
+    storage()?.removeItem(RESTORED_KEY);
+    return saved.result;
+  } catch {
+    return null;
+  }
+}
+
 export async function cancelRoomScan() {
   try {
     await withPlugin((plugin) => plugin.cancel());
@@ -173,6 +236,8 @@ export function roomScanToElements(result, { types = [], elements = [], defaultM
         width: mm(op.widthM) || 0,
         height: mm(op.heightM) || 0,
       };
+      // How high its bottom edge is above the floor (a window sill), as measured.
+      if (Number.isFinite(Number(op.bottomM))) opening.meta = { elevation_m: Math.max(0, mm(op.bottomM)) };
       const materialId = typeof defaultMaterial === "function" ? defaultMaterial(type) : null;
       return materialId ? { ...opening, materialId } : opening;
     })
@@ -213,6 +278,7 @@ export function roomScanToElements(result, { types = [], elements = [], defaultM
             points: [position],
             count: 1,
           };
+          if (Number.isFinite(Number(point.heightM))) el.meta = { elevation_m: Math.max(0, mm(point.heightM)) };
           const materialId = typeof defaultMaterial === "function" ? defaultMaterial("electrical") : null;
           return materialId ? { ...el, materialId } : el;
         })

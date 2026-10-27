@@ -2255,7 +2255,8 @@
         "heightDefault": "Height is the 2.80 m default - not measured. The wall area is based on it.",
         "wallCompleted": "This wall was completed by closing the outline - it was not measured.",
         "outlineOpen": "Open outline: there is no floor area. Close the outline in the drawing to get one.",
-        "computedCorners": "{n} corner(s) calculated from the walls (hidden behind furniture), not seen directly."
+        "computedCorners": "{n} corner(s) calculated from the walls (hidden behind furniture), not seen directly.",
+        "elevation": "Measured {m} m above the floor."
       },
       "backToPhotos": "Back to photos",
       "completedWall": "completed",

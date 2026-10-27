@@ -167,6 +167,9 @@ const provenanceNotes = computed(() => {
     if (Array.isArray(meta.computed_points) && meta.computed_points.length) {
         notes.push(t('quotes.drawing.panel.computedCorners', { n: meta.computed_points.length }))
     }
+    if (Number.isFinite(meta.elevation_m)) {
+        notes.push(t('quotes.drawing.panel.elevation', { m: meta.elevation_m.toFixed(2) }))
+    }
     return notes
 })
 
